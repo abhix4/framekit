@@ -116,8 +116,43 @@ export default function SwipeToConfirm({
         $128.00
       </div>
       <div
+        onPointerDown={(e) => {
+          if (e.button !== 0 || !e.isPrimary || done) return;
+          const bounds = e.currentTarget.getBoundingClientRect();
+          // Accept a re-grab as the handle springs back to the leading edge.
+          if (
+            ((e.clientX - bounds.left) * 224) / bounds.width > 84 &&
+            !(e.target as Element).closest("button")
+          )
+            return;
+          start.current = e.clientX;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          press(true);
+        }}
+        onPointerMove={(e) => {
+          if (start.current === null || !e.isPrimary) return;
+          const offset =
+            ((e.clientX - start.current) * 224) /
+            e.currentTarget.getBoundingClientRect().width;
+          move(Math.max(0, Math.min(170, offset)));
+        }}
+        onPointerUp={(e) => {
+          if (!e.isPrimary || e.button !== 0) return;
+          if (start.current !== null) {
+            const offset =
+              ((e.clientX - start.current) * 224) /
+              e.currentTarget.getBoundingClientRect().width;
+            release(offset >= threshold);
+          } else if (done && (e.target as Element).closest("button"))
+            release(false);
+        }}
+        onLostPointerCapture={() => {
+          if (start.current !== null) release(false);
+        }}
+        onPointerCancel={() => release(false)}
         style={{
           ...center,
+          touchAction: "pan-y",
           height: 54,
           position: "relative",
           borderRadius: 27,
@@ -137,30 +172,6 @@ export default function SwipeToConfirm({
         )}
         <motion.button
           aria-label={done ? "Reset transfer" : "Slide to confirm"}
-          onPointerDown={(e) => {
-            if (e.button !== 0 || done) return;
-            start.current = e.clientX;
-            press(true);
-            e.currentTarget.setPointerCapture(e.pointerId);
-          }}
-          onPointerMove={(e) => {
-            if (start.current !== null)
-              move(
-                Math.min(
-                  170,
-                  Math.max(
-                    0,
-                    ((e.clientX - start.current) * 44) /
-                      e.currentTarget.getBoundingClientRect().width,
-                  ),
-                ),
-              );
-          }}
-          onPointerUp={() => {
-            if (pressed) release(x > threshold);
-            else if (done) release(false);
-          }}
-          onPointerCancel={() => release(false)}
           onClick={(e) => {
             if (!e.detail) release(!done);
           }}

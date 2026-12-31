@@ -40,6 +40,14 @@ export default function ExpandableMusicPlayer({
     [now, seek] = useState(0),
     [error, fail] = useState(false);
   const player = useRef<HTMLAudioElement>(null);
+  // A cached file can load before React attaches the metadata handler.
+  function syncTrack(audio: HTMLAudioElement) {
+    duration(Number.isFinite(audio.duration) ? audio.duration : 0);
+    seek(audio.currentTime);
+  }
+  useEffect(() => {
+    if (player.current) syncTrack(player.current);
+  }, [src]);
   useEffect(() => {
     if (!active) player.current?.pause();
     if (!demo || !active) return;
@@ -73,12 +81,16 @@ export default function ExpandableMusicPlayer({
       <audio
         ref={player}
         src={src}
-        onPlay={() => play(true)}
+        onPlay={(e) => {
+          syncTrack(e.currentTarget);
+          play(true);
+        }}
         onPause={() => play(false)}
         onEnded={() => play(false)}
         preload="metadata"
-        onTimeUpdate={(e) => seek(e.currentTarget.currentTime)}
-        onLoadedMetadata={(e) => duration(e.currentTarget.duration)}
+        onTimeUpdate={(e) => syncTrack(e.currentTarget)}
+        onDurationChange={(e) => syncTrack(e.currentTarget)}
+        onLoadedMetadata={(e) => syncTrack(e.currentTarget)}
       />
       <button
         aria-expanded={open}

@@ -99,7 +99,11 @@ test("audio plays, seeks and pauses", async ({ page }) => {
   await scene.getByLabel("Pause track").click();
   await seek.fill("7");
   await expect
-    .poll(() => scene.locator("audio").evaluate((el) => (el as HTMLAudioElement).currentTime))
+    .poll(() =>
+      scene
+        .locator("audio")
+        .evaluate((el) => (el as HTMLAudioElement).currentTime),
+    )
     .toBeCloseTo(7, 1);
   await scene.getByLabel("Play track").click();
   await seek.press("End");

@@ -59,8 +59,8 @@ const points = Array.from({ length: 4400 }, (_, i) => {
     lon = ((i * 2.399963) % (2 * Math.PI)) - Math.PI;
   return {
     y: Math.sin(lat),
-    r: Math.cos(lat),
-    lon,
+    dx: Math.sin(lon) * Math.cos(lat),
+    dz: Math.cos(lon) * Math.cos(lat),
     land: regions.some((p) =>
       inside((lon * 180) / Math.PI, (lat * 180) / Math.PI, p),
     ),
@@ -89,21 +89,26 @@ export default function InteractiveGlobe({
         v.current *= Math.exp(-dt / 480);
       }
       ctx.clearRect(0, 0, 420, 420);
-      for (const { lon, y, r, land } of points) {
-        const z = Math.cos(lon + angle.current) * r;
+      // Project the unit sphere once per sample. Group dots by depth so
+      // the painter only switches alpha and ink 16 times per frame.
+      const sin = Math.sin(angle.current),
+        cos = Math.cos(angle.current);
+      const layers = Array.from({ length: 16 }, () => new Path2D());
+      for (const { dx, y, dz, land } of points) {
+        const z = dz * cos - dx * sin;
         if (z < 0) continue;
-        const x = Math.sin(lon + angle.current) * r;
-        ctx.fillStyle = land ? accent : "#b4bdcf";
-        ctx.globalAlpha = land ? 0.5 + z * 0.5 : 0.22 + z * 0.22;
-        ctx.beginPath();
-        ctx.arc(
-          210 + x * 205,
-          210 - y * 205,
-          (land ? 3.5 : 1.5) * (0.5 + 0.5 * z),
-          0,
-          Math.PI * 2,
-        );
-        ctx.fill();
+        const cx = 210 + (dx * cos + dz * sin) * 205,
+          cy = 210 - y * 205;
+        const dot = (land ? 3.5 : 1.5) * (0.5 + 0.5 * z);
+        const layer = layers[(land ? 8 : 0) + Math.min(7, Math.floor(z * 8))];
+        layer.moveTo(cx + dot, cy);
+        layer.arc(cx, cy, dot, 0, Math.PI * 2);
+      }
+      for (let i = 0; i < layers.length; i++) {
+        const depth = ((i % 8) + 0.5) / 8;
+        ctx.fillStyle = i >= 8 ? accent : "#b4bdcf";
+        ctx.globalAlpha = (i >= 8 ? 0.5 : 0.22) * (1 + depth);
+        ctx.fill(layers[i]);
       }
       if (active && (demo || Math.abs(v.current) > 0.00002))
         frame = requestAnimationFrame(step);
