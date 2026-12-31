@@ -1,10 +1,11 @@
 "use client";
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import { Pause, Play } from "lucide-react";
 
 export const info = {
   hint: "Tap to play or pause",
-  description: "A staggered audio waveform holds its shape on pause.",
+  description:
+    "A scrolling waveform keeps the same playhead position when paused and resumed.",
   accent: "#834ff3",
   category: "Loaders",
 };
@@ -36,6 +37,43 @@ export default function WaveformLoader({
     setManual(demo);
   }
 
+  const strip = useRef<SVGPathElement>(null);
+  const phase = useRef(0);
+  useEffect(() => {
+    const path = strip.current!;
+    const media = matchMedia("(prefers-reduced-motion: reduce)");
+    let frame = 0,
+      last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.max(0, Math.min(50, now - last));
+      last = now;
+      const t = (phase.current += dt * speed * 0.014);
+      const lead = Math.floor(t);
+      let bars = "";
+      for (let i = -1; i < 46; i++) {
+        const a = i + lead;
+        const beat = Math.sin(0.145 * a + 0.75) ** 4;
+        const grain = Math.sin(0.84 * a + Math.cos(a * 0.19)) ** 2;
+        const h = 0.8 + (3 + beat * 15) * (0.15 + 0.85 * grain);
+        const x = (i - (t - lead)) * 3.45;
+        bars += `M${x.toFixed(2)} ${(22 - h).toFixed(2)}v${(h * 2).toFixed(2)}`;
+      }
+      path.setAttribute("d", bars);
+      if (playing && active && !media.matches)
+        frame = requestAnimationFrame(tick);
+    };
+    const restart = () => {
+      cancelAnimationFrame(frame);
+      last = performance.now();
+      tick(last);
+    };
+    restart();
+    media.addEventListener("change", restart);
+    return () => {
+      cancelAnimationFrame(frame);
+      media.removeEventListener("change", restart);
+    };
+  }, [active, playing, speed]);
   return (
     <button
       type="button"
@@ -58,7 +96,6 @@ export default function WaveformLoader({
         cursor: "pointer",
       }}
     >
-      <style>{`@keyframes fk40bar{0%,100%{transform:scaleY(.12)}32%{transform:scaleY(.68)}47%{transform:scaleY(.36)}72%{transform:scaleY(1)}}`}</style>
       <span
         style={{
           display: "flex",
@@ -77,30 +114,25 @@ export default function WaveformLoader({
           <Pause size={19} fill="currentColor" />
         )}
       </span>
-      <span
-        style={{ display: "flex", gap: 3, alignItems: "center" }}
+
+      <svg
         aria-hidden
+        width={149}
+        height={44}
+        viewBox="0 0 149 44"
+        style={{
+          maskImage:
+            "linear-gradient(90deg,transparent,#000 7%,#000 91%,transparent)",
+        }}
       >
-        {Array.from({ length: 25 }, (_, i) => (
-          <span
-            key={i}
-            style={{
-              width: 3,
-              height: 16 + Math.abs(Math.sin(i * 0.52)) * 26,
-              transition: "height " + 0.25 / speed + "s",
-              background: accent,
-              borderRadius: 4,
-              animation:
-                "fk40bar " +
-                (1 + 0.18 * Math.sin(i * 2)) / speed +
-                "s ease-in-out " +
-                (-i * 0.08) / speed +
-                "s infinite " +
-                (active && playing ? "running" : "paused"),
-            }}
-          />
-        ))}
-      </span>
+        <path
+          ref={strip}
+          fill="none"
+          stroke={accent}
+          strokeWidth={2.15}
+          strokeLinecap="round"
+        />
+      </svg>
     </button>
   );
 }

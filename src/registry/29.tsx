@@ -1,6 +1,11 @@
 "use client";
 import { useState, useEffect } from "react";
-import { motion } from "motion/react";
+import {
+  motion,
+  useSpring,
+  useTransform,
+  useReducedMotion,
+} from "motion/react";
 import { ArrowUpRight } from "lucide-react";
 
 export const info = {
@@ -47,11 +52,27 @@ export default function MagneticButton({
     WebkitTapHighlightColor: "transparent",
   } as const;
 
-  const [offset, set] = useState({ x: 0, y: 0 }),
-    [turn, spin] = useState(0);
+  const reduced = useReducedMotion();
+  const x = useSpring(0, spring),
+    y = useSpring(0, spring);
+  const ax = useTransform(x, (v) => v * 0.24),
+    ay = useTransform(y, (v) => v * 0.24);
+  const tiltX = useTransform(y, (v) => -v * 0.39),
+    tiltY = useTransform(x, (v) => v * 0.37);
+  const [turn, spin] = useState(0);
+  const set = (p: { x: number; y: number }) => {
+    if (reduced) return;
+    x.set(p.x);
+    y.set(p.y);
+  };
   const idle = () => set({ x: 0, y: 0 });
   useEffect(() => {
     if (!active || !demo) return;
+    const set = (p: { x: number; y: number }) => {
+      if (reduced) return;
+      x.set(p.x);
+      y.set(p.y);
+    };
     const sequence = [
       [280, () => set({ x: 30, y: -15 })],
       [770, () => set({ x: -29, y: 18 })],
@@ -68,7 +89,7 @@ export default function MagneticButton({
       clearInterval(loop);
       timers.forEach(clearTimeout);
     };
-  }, [active, demo, speed]);
+  }, [active, demo, speed, x, y, reduced]);
 
   return (
     <div
@@ -90,10 +111,17 @@ export default function MagneticButton({
         onFocus={() => set({ x: 4, y: -4 })}
         onBlur={idle}
         whileTap={{ scale: 0.89 }}
-        animate={{ ...offset, rotate: turn * 360 }}
+        animate={{ rotate: turn * 360 }}
         transition={spring}
         style={{
           ...action,
+          x,
+          y,
+          rotateX: tiltX,
+          rotateY: tiltY,
+          transformPerspective: 430,
+          position: "relative",
+          overflow: "hidden",
           width: 89,
           height: 89,
           borderRadius: "50%",
@@ -106,8 +134,18 @@ export default function MagneticButton({
         }}
       >
         <motion.span
-          style={{ display: "flex" }}
-          animate={{ x: offset.x * 0.18, y: offset.y * 0.18 }}
+          aria-hidden
+          style={{
+            position: "absolute",
+            inset: -6,
+            x: ax,
+            y: ay,
+            background:
+              "radial-gradient(circle at 43% 20%,#ffffff26,transparent 65%)",
+          }}
+        />
+        <motion.span
+          style={{ display: "flex", x: ax, y: ay }}
           transition={spring}
         >
           <ArrowUpRight size={39} strokeWidth={1.65} />

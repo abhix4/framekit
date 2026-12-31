@@ -33,8 +33,15 @@ export default function ConfettiButton({
   const next = () => setStep((x) => x + 1);
   useEffect(() => {
     if (!demo || !active) return;
-    const interval = window.setInterval(next, 2200 / speed);
-    return () => window.clearInterval(interval);
+    let interval = 0;
+    const lead = window.setTimeout(() => {
+      next();
+      interval = window.setInterval(next, 2200 / speed);
+    }, 133 / speed);
+    return () => {
+      window.clearTimeout(lead);
+      window.clearInterval(interval);
+    };
   }, [active, demo, speed]);
 
   return (

@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 
 export const info = {
   hint: "Tap to reverse",
@@ -28,8 +28,55 @@ export default function OrbitalLoader({
   }
 
   const [reverse, setReverse] = useState(false);
+
+  const root = useRef<HTMLButtonElement>(null);
+  const angle = useRef(0);
+  const velocity = useRef(1);
+  useEffect(() => {
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const particles =
+      root.current!.querySelectorAll<HTMLSpanElement>("[data-electron]");
+    let frame = 0;
+    let prev = performance.now();
+    const draw = (now: number) => {
+      const dt = Math.min(50, Math.max(0, now - prev));
+      velocity.current +=
+        ((reverse ? -1 : 1) - velocity.current) * (1 - Math.exp(-dt / 62));
+      const phase = (angle.current +=
+        (velocity.current * dt * speed * Math.PI * 2) / 2600);
+      prev = now;
+      particles.forEach((el, j) => {
+        const i = Math.floor(j / 5);
+        const a = phase + i * 1.12 - velocity.current * (j % 5) * 0.091;
+        const theta = (i * Math.PI) / 3;
+        const u = 77 * Math.cos(a),
+          v = 31 * Math.sin(a);
+        const x = u * Math.cos(theta) - v * Math.sin(theta);
+        const y = u * Math.sin(theta) + v * Math.cos(theta);
+        const depth = (Math.sin(a) + 1) / 2;
+        el.style.transform = `translate3d(${x}px,${y}px,0) scale(${(0.66 + 0.48 * depth) * (1 - (j % 5) * 0.156)})`;
+        el.style.opacity = String(
+          (0.48 + 0.52 * depth) * (1 - (j % 5) * 0.202),
+        );
+      });
+      if (active && playing && !motion.matches)
+        frame = requestAnimationFrame(draw);
+    };
+    const restart = () => {
+      cancelAnimationFrame(frame);
+      prev = performance.now();
+      draw(prev);
+    };
+    restart();
+    motion.addEventListener("change", restart);
+    return () => {
+      cancelAnimationFrame(frame);
+      motion.removeEventListener("change", restart);
+    };
+  }, [active, playing, reverse, speed]);
   return (
     <button
+      ref={root}
       type="button"
       onClick={() => {
         setManual(true);
@@ -49,7 +96,6 @@ export default function OrbitalLoader({
         cursor: "pointer",
       }}
     >
-      <style>{`@keyframes fk38orbit{to{offset-distance:100%}}`}</style>
       <span
         style={{
           width: 35,
@@ -61,7 +107,7 @@ export default function OrbitalLoader({
           boxShadow: "0 6px 11px -3px " + accent + "70",
         }}
       />
-      {[0, 60, 120].map((angle, i) => (
+      {[0, 60, 120].map((angle) => (
         <span
           key={angle}
           style={{
@@ -72,30 +118,24 @@ export default function OrbitalLoader({
             border: "1.5px solid " + accent + "55",
             transform: "rotate(" + angle + "deg)",
           }}
-        >
-          <span
-            style={{
-              position: "absolute",
-              top: 0,
-              left: 0,
-              offsetPath: "ellipse(77px 31px at 50% 50%)",
-              width: 14,
-              height: 14,
-              borderRadius: 14,
-              background: accent,
-              boxShadow: "0 0 6px " + accent + "55",
-              animation:
-                "fk38orbit " +
-                2.6 / speed +
-                "s linear " +
-                (-0.46 * i) / speed +
-                "s infinite " +
-                (active && playing ? "running" : "paused") +
-                " " +
-                (reverse ? "reverse" : "normal"),
-            }}
-          />
-        </span>
+        ></span>
+      ))}
+      {Array.from({ length: 15 }, (_, j) => (
+        <span
+          key={"dot" + j}
+          aria-hidden
+          data-electron=""
+          style={{
+            position: "absolute",
+            width: 14,
+            height: 14,
+            borderRadius: 14,
+            backgroundColor: accent,
+            backgroundImage:
+              "radial-gradient(circle at 30% 25%,#fff9,transparent 40%,#0002)",
+            boxShadow: j % 5 === 0 ? "0 3px 7px " + accent + "60" : undefined,
+          }}
+        />
       ))}
     </button>
   );

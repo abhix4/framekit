@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion } from "motion/react";
 import { Check, Fingerprint } from "lucide-react";
 
@@ -57,11 +57,24 @@ export default function HoldToConfirm({
 
   const [held, hold] = useState(false),
     [done, set] = useState(false);
+  const manual = useRef(false);
+  const [attempt, restart] = useState(0);
   const begin = () => {
+    manual.current = true;
     if (done) set(false);
-    else hold(true);
+    else {
+      if (held) restart((n) => n + 1);
+      hold(true);
+    }
   };
-  const cancel = () => hold(false);
+  const cancel = () => {
+    manual.current = false;
+    hold(false);
+  };
+  useEffect(() => {
+    window.addEventListener("blur", cancel);
+    return () => window.removeEventListener("blur", cancel);
+  }, []);
   useEffect(() => {
     if (!active || !demo) return;
     const sequence = [
@@ -69,6 +82,7 @@ export default function HoldToConfirm({
       [
         2800,
         () => {
+          hold(false);
           set(false);
         },
       ],
@@ -80,41 +94,63 @@ export default function HoldToConfirm({
       timers = play();
     }, 3650 / speed);
     return () => {
+      if (!manual.current) hold(false);
       clearInterval(loop);
       timers.forEach(clearTimeout);
     };
   }, [active, demo, speed]);
 
   useEffect(() => {
-    if (!active || !held) return;
+    if (!active) {
+      hold(false);
+      return;
+    }
+    if (!held) return;
     const timer = setTimeout(() => {
       set(true);
       hold(false);
     }, 1220 / speed);
     return () => clearTimeout(timer);
-  }, [active, held, speed]);
+  }, [active, held, speed, attempt]);
   return (
     <motion.button
       aria-label={done ? "Reset confirmation" : "Hold to confirm"}
       initial={false}
-      animate={{ scale: held ? 0.975 : 1 }}
+      animate={{ scale: held ? 0.965 : 1 }}
       transition={spring}
       onPointerDown={(e) => {
-        if (e.button !== 0) return;
+        if (!e.isPrimary || e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         begin();
+      }}
+      onPointerMove={(e) => {
+        if (!manual.current || !held || !e.isPrimary) return;
+        const r = e.currentTarget.getBoundingClientRect();
+        if (
+          e.clientX < r.left - 8 ||
+          e.clientX > r.right + 8 ||
+          e.clientY < r.top - 8 ||
+          e.clientY > r.bottom + 8
+        )
+          cancel();
       }}
       onPointerUp={cancel}
       onPointerCancel={cancel}
       onPointerLeave={cancel}
       onLostPointerCapture={cancel}
       onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          cancel();
+          return;
+        }
         if ([" ", "Enter"].includes(e.key)) {
           e.preventDefault();
           if (!e.repeat) begin();
         }
       }}
-      onKeyUp={cancel}
+      onKeyUp={(e) => {
+        if ([" ", "Enter"].includes(e.key)) cancel();
+      }}
       onBlur={cancel}
       onContextMenu={(e) => e.preventDefault()}
       style={{
@@ -135,16 +171,25 @@ export default function HoldToConfirm({
       }}
     >
       <motion.span
-        initial={false}
-        animate={{ width: held || done ? "100%" : "0%" }}
-        transition={{ ease: "linear", duration: (held ? 1.18 : 0.23) / speed }}
+        key={attempt}
+        initial={{ x: "-100%" }}
+        animate={{ x: held || done ? "0%" : "-100%" }}
+        transition={
+          held
+            ? { ease: "linear", duration: 1.22 / speed }
+            : { duration: done ? 0.04 : 0.22 / speed, ease: [0.22, 1, 0.36, 1] }
+        }
         style={{
           position: "absolute",
           left: 0,
+          width: "100%",
           height: "100%",
           background: "#fff",
           boxShadow: held ? "0 0 24px 9px " + accent : "none",
-          borderRadius: held ? 0 : 30,
+          borderRadius: 30,
+          backgroundImage: held
+            ? "linear-gradient(90deg,#fff 70%," + accent + "99 93%,#fff)"
+            : "none",
         }}
       />
       <span
@@ -170,7 +215,14 @@ export default function HoldToConfirm({
         ) : (
           !held && <Fingerprint size={20} />
         )}
-        {done ? "Confirmed" : held ? "Keep holding…" : "Hold to confirm"}
+        <motion.span
+          key={done ? "done" : held ? "held" : "idle"}
+          initial={{ opacity: 0, y: 5, filter: "blur(3px)" }}
+          animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+          transition={{ duration: 0.16 / speed }}
+        >
+          {done ? "Confirmed" : held ? "Keep holding…" : "Hold to confirm"}
+        </motion.span>
       </span>
     </motion.button>
   );

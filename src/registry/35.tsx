@@ -1,10 +1,10 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Minus, Plus } from "lucide-react";
 
 export const info = {
-  hint: "Tap minus or plus",
+  hint: "Tap or hold minus or plus",
   description:
     "Change a bounded quantity with a direction-aware reel and a tactile button press.",
   accent: "#252529",
@@ -61,6 +61,32 @@ export default function Stepper({
   const change = (by: number) => {
     turn(by);
     set((n) => Math.min(99, Math.max(0, n + by)));
+  };
+  const tick = useRef<number>(0);
+  const held = useRef(false);
+  const stop = () => window.clearTimeout(tick.current);
+  useEffect(() => {
+    if (!active) stop();
+    window.addEventListener("blur", stop);
+    return () => {
+      stop();
+      window.removeEventListener("blur", stop);
+    };
+  }, [active]);
+  useEffect(() => {
+    if (value === 0 || value === 99) stop();
+  }, [value]);
+  const start = (by: number) => {
+    stop();
+    held.current = false;
+    let delay = 170;
+    const repeat = () => {
+      held.current = true;
+      change(by);
+      delay = Math.max(72, delay * 0.85);
+      tick.current = window.setTimeout(repeat, delay);
+    };
+    tick.current = window.setTimeout(repeat, 385);
   };
   useEffect(() => {
     if (!active || !demo) return;
@@ -119,11 +145,21 @@ export default function Stepper({
                   key={value}
                   custom={dir}
                   variants={{
-                    enter: (d: number) => ({ y: d * 32, opacity: 0 }),
-                    leave: (d: number) => ({ y: -d * 32, opacity: 0 }),
+                    enter: (d: number) => ({
+                      y: d * 30,
+                      opacity: 0,
+                      filter: "blur(4px)",
+                      scale: 0.8,
+                    }),
+                    leave: (d: number) => ({
+                      y: -d * 29,
+                      opacity: 0,
+                      filter: "blur(4px)",
+                      scale: 0.85,
+                    }),
                   }}
                   initial="enter"
-                  animate={{ y: 0, opacity: 1 }}
+                  animate={{ y: 0, opacity: 1, filter: "blur(0px)", scale: 1 }}
                   exit="leave"
                   transition={{
                     duration: 0.23 / speed,
@@ -144,13 +180,40 @@ export default function Stepper({
             transition={spring}
             style={{
               ...action,
+              touchAction: "manipulation",
               width: 41,
               height: 41,
+              opacity: i ? (value >= 99 ? 0.36 : 1) : value <= 0 ? 0.36 : 1,
               background: i ? accent : "#f0f0f2",
               color: i ? "white" : "#17171a",
               borderRadius: "50%",
             }}
-            onClick={() => change(by)}
+            type="button"
+            onPointerDown={(e) => {
+              if (!e.isPrimary || e.button !== 0) return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              start(by);
+            }}
+            onPointerUp={stop}
+            onPointerCancel={stop}
+            onLostPointerCapture={stop}
+            onBlur={stop}
+            onPointerMove={(e) => {
+              if (!e.buttons) return;
+              const r = e.currentTarget.getBoundingClientRect();
+              if (
+                e.clientX < r.left ||
+                e.clientX > r.right ||
+                e.clientY < r.top ||
+                e.clientY > r.bottom
+              ) {
+                held.current = true;
+                stop();
+              }
+            }}
+            onClick={(e) => {
+              if (!e.detail || !held.current) change(by);
+            }}
           >
             {i ? <Plus size={20} /> : <Minus size={20} />}
           </motion.button>

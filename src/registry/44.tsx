@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 
 export const info = {
   hint: "Tap to play or pause",
@@ -36,9 +36,16 @@ export default function BreathingOrb({
     setManual(demo);
   }
 
+  const root = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    for (const layer of root.current!.getAnimations({ subtree: true }))
+      layer.updatePlaybackRate(speed);
+  }, [speed]);
   const run = active && !!playing ? "running" : "paused";
   return (
     <button
+      ref={root}
+      className="fk44"
       type="button"
       aria-label={!playing ? "Resume breathing" : "Pause breathing"}
       onPointerDown={rememberPlayback}
@@ -59,6 +66,8 @@ export default function BreathingOrb({
       <style>{`
 @keyframes fk44breathe{0%,100%{transform:scale(.67)}47%,57%{transform:scale(1)}}
 @keyframes fk44rotate{to{transform:rotate(360deg)}}
+@keyframes fk44eddy{0%,100%{transform:rotate(0deg) scale(.83);opacity:.6}50%{transform:rotate(-180deg) scale(1.25);opacity:.95}100%{transform:rotate(-360deg) scale(.83)}}
+@media (prefers-reduced-motion:reduce){.fk44 *{animation-play-state:paused!important}}
 `}</style>
       {[1, 2, 3].map((i) => (
         <span
@@ -71,9 +80,9 @@ export default function BreathingOrb({
             border: "1px solid " + accent + "35",
             animation:
               "fk44breathe " +
-              6 / speed +
+              6 +
               "s ease-in-out " +
-              (-4 + i * 0.23) / speed +
+              (-4 + i * 0.23) +
               "s infinite " +
               run,
           }}
@@ -89,12 +98,7 @@ export default function BreathingOrb({
           overflow: "hidden",
           backgroundColor: accent,
           animation:
-            "fk44breathe " +
-            6 / speed +
-            "s ease-in-out " +
-            -4 / speed +
-            "s infinite " +
-            run,
+            "fk44breathe " + 6 + "s ease-in-out " + -4 + "s infinite " + run,
         }}
       >
         <span
@@ -103,7 +107,17 @@ export default function BreathingOrb({
             inset: -12,
             background:
               "radial-gradient(ellipse at 70% 20%,#5ff8ff 5%,transparent 56%),radial-gradient(ellipse at 15% 70%,#ffb0ea,transparent 53%),radial-gradient(ellipse at 75% 83%,#4815cb,transparent 46%)",
-            animation: "fk44rotate " + 8 / speed + "s linear infinite " + run,
+            animation: "fk44rotate " + 8 + "s linear infinite " + run,
+          }}
+        />
+        <span
+          aria-hidden
+          style={{
+            position: "absolute",
+            inset: -18,
+            background:
+              "radial-gradient(ellipse 44% 23% at 35% 32%,#ffe4f4a8,transparent),radial-gradient(ellipse 45% 28% at 65% 65%,#46b9ffc9,transparent)",
+            animation: "fk44eddy 5.5s ease-in-out infinite " + run,
           }}
         />
         <span

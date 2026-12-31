@@ -1,6 +1,12 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
-import { motion } from "motion/react";
+import {
+  motion,
+  animate,
+  useMotionValue,
+  useTransform,
+  useReducedMotion,
+} from "motion/react";
 
 export const info = {
   hint: "Swipe through the prints",
@@ -59,23 +65,57 @@ export default function GestureNavigation({
 
   const [page, set] = useState(0);
   const titles = ["Parallel", "Orbit", "Signal"];
-  const [delta, move] = useState(0),
-    [drag, pull] = useState(false);
-  const start = useRef({ x: 0, time: 0 });
-  const release = () => {
-    pull(false);
-    move(0);
+
+  const x = useMotionValue(0);
+  const reduced = useReducedMotion();
+  const marker = useTransform(x, [-386, 0], [36, 0]);
+  const label = useTransform(x, (v) => (v * 24) / 193);
+  const grab = useRef<null | {
+    id: number;
+    origin: number;
+    start: number;
+    scale: number;
+    dx: number;
+    time: number;
+    v: number;
+  }>(null);
+  const snap = (index: number, v = 0) => {
+    if (reduced) x.jump(-193 * index);
+    else
+      animate(x, -193 * index, {
+        ...spring,
+        velocity: Math.max(-1300, Math.min(1300, v)),
+      });
+    set(index);
   };
+  const release = () => {
+    if (!grab.current) return;
+    grab.current = null;
+    snap(page);
+  };
+  useEffect(() => () => x.stop(), [x]);
   useEffect(() => {
     if (!active || !demo) return;
+    const go = (n: number) => {
+      if (grab.current) return;
+      set(n);
+      if (reduced) x.jump(-193 * n);
+      else
+        animate(x, -193 * n, {
+          type: "spring",
+          mass,
+          stiffness: stiffness * speed * speed,
+          damping: damping * speed,
+        });
+    };
     const sequence = [
-      [340, () => set(1)],
-      [1180, () => set(2)],
-      [2040, () => set(1)],
+      [340, () => go(1)],
+      [1180, () => go(2)],
+      [2040, () => go(1)],
       [
         2800,
         () => {
-          set(0);
+          go(0);
         },
       ],
     ] as [number, () => void][];
@@ -89,7 +129,7 @@ export default function GestureNavigation({
       clearInterval(loop);
       timers.forEach(clearTimeout);
     };
-  }, [active, demo, speed]);
+  }, [active, demo, speed, stiffness, damping, mass, x, reduced]);
 
   return (
     <div
@@ -102,39 +142,68 @@ export default function GestureNavigation({
         width: 213,
       }}
       onKeyDown={(e) => {
-        if (e.key === "ArrowLeft") set((page + 2) % 3);
-        if (e.key === "ArrowRight") set((page + 1) % 3);
+        if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          snap((page + 2) % 3);
+        }
+        if (e.key === "ArrowRight") {
+          e.preventDefault();
+          snap((page + 1) % 3);
+        }
       }}
     >
       <div style={{ borderRadius: 13, overflow: "hidden" }}>
         <motion.div
           onPointerDown={(e) => {
-            start.current = { x: e.clientX, time: e.timeStamp };
-            pull(true);
+            if (!e.isPrimary || e.button !== 0) return;
+            x.stop();
+            grab.current = {
+              id: e.pointerId,
+              origin: x.get(),
+              start: e.clientX,
+              time: e.timeStamp,
+              scale: e.currentTarget.getBoundingClientRect().width / 579,
+              v: 0,
+              dx: 0,
+            };
             e.currentTarget.setPointerCapture(e.pointerId);
           }}
           onPointerMove={(e) => {
-            if (!drag) return;
-            const distance =
-              ((e.clientX - start.current.x) * 579) /
-              e.currentTarget.getBoundingClientRect().width;
-            const blocked =
-              (page === 0 && distance > 0) || (page === 2 && distance < 0);
-            move(Math.max(-193, Math.min(193, distance * (blocked ? 0.2 : 1))));
+            const g = grab.current;
+            if (!g || g.id !== e.pointerId) return;
+            const dx = (e.clientX - g.start) / g.scale;
+            const dt = e.timeStamp - g.time;
+            if (dt > 0)
+              g.v = (0.66 * (dx - g.dx) * 1000) / Math.max(8, dt) + 0.34 * g.v;
+            g.dx = dx;
+            g.time = e.timeStamp;
+            const raw = g.origin + dx;
+            const bound = Math.max(-386, Math.min(0, raw));
+            x.set(bound + 28 * Math.tanh((raw - bound) / 95));
           }}
           onPointerUp={(e) => {
-            if (!drag) return;
-            const velocity =
-              delta / Math.max(1, e.timeStamp - start.current.time);
-            if (Math.abs(delta + 0.1 * velocity * 1000) > threshold)
-              set(Math.max(0, Math.min(2, page - Math.sign(delta))));
-            release();
+            const g = grab.current;
+            if (!g || g.id !== e.pointerId) return;
+            grab.current = null;
+            const v = e.timeStamp - g.time < 64 ? g.v : 0;
+            const projected = g.dx + v * 0.095;
+            const start = Math.round(-g.origin / 193);
+            const next =
+              Math.abs(projected) > threshold && Math.abs(g.dx) > 5
+                ? start - Math.sign(projected)
+                : Math.round(-x.get() / 193);
+            snap(Math.max(0, Math.min(2, next)), v);
           }}
           onPointerCancel={release}
           onLostPointerCapture={release}
-          animate={{ x: page * -193 + delta }}
-          transition={drag ? { duration: 0 } : spring}
-          style={{ ...row, touchAction: "pan-y", cursor: "grab", width: 579 }}
+          style={{
+            ...row,
+            x,
+            touchAction: "pan-y",
+            cursor: "grab",
+            width: 579,
+            userSelect: "none",
+          }}
         >
           {titles.map((name, i) => (
             <div
@@ -175,22 +244,50 @@ export default function GestureNavigation({
           fontWeight: 570,
         }}
       >
-        {titles[page]}
-        <div style={row}>
+        <span style={{ display: "block", height: 24, overflow: "hidden" }}>
+          <motion.span
+            aria-live="polite"
+            style={{ display: "block", y: label }}
+          >
+            {titles.map((name, i) => (
+              <span
+                key={name}
+                aria-hidden={page !== i}
+                style={{ display: "block", height: 24, lineHeight: "24px" }}
+              >
+                {name}
+              </span>
+            ))}
+          </motion.span>
+        </span>
+        <div style={{ ...row, position: "relative" }}>
+          <motion.span
+            aria-hidden
+            style={{
+              pointerEvents: "none",
+              position: "absolute",
+              left: 5,
+              width: 8,
+              height: 8,
+              borderRadius: 9,
+              background: "#151518",
+              x: marker,
+            }}
+          />
           {titles.map((t, i) => (
             <button
               key={i}
               aria-label={t}
               aria-pressed={i === page}
-              style={{ ...action, padding: 4, height: 24 }}
-              onClick={() => set(i)}
+              style={{ ...action, padding: 6, height: 24 }}
+              onClick={() => snap(i)}
             >
               <span
                 style={{
                   width: 6,
                   height: 6,
                   borderRadius: 6,
-                  background: i === page ? "#141418" : "#ccced4",
+                  background: "#ccced4",
                 }}
               />
             </button>

@@ -55,7 +55,9 @@ export default function AnimatedBreadcrumbs({
     WebkitTapHighlightColor: "transparent",
   } as const;
 
-  const [level, set] = useState(2);
+  const [[level, direction], navigate] = useState([2, 1]);
+  const set = (next: number) =>
+    navigate(([value]) => [next, next > value ? 1 : -1]);
   const files = ["Home", "Work", "Type", "Drafts"];
   useEffect(() => {
     if (!active || !demo) return;
@@ -85,6 +87,15 @@ export default function AnimatedBreadcrumbs({
 
   return (
     <div
+      onKeyDown={(e) => {
+        if (e.key === "Backspace" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          set(Math.max(0, level - 1));
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          set(Math.min(3, level + 1));
+        }
+      }}
       style={{ ...panel, padding: "11px 13px", width: 267, borderRadius: 18 }}
     >
       <nav
@@ -92,16 +103,20 @@ export default function AnimatedBreadcrumbs({
         style={{ ...row, height: 31, overflow: "hidden" }}
       >
         <button
+          type="button"
+          aria-current={level === 0 ? "page" : undefined}
           aria-label="Home"
           style={{ ...action, padding: 5 }}
           onClick={() => set(0)}
         >
           <House size={15} />
         </button>
-        <AnimatePresence>
+        <AnimatePresence initial={false}>
           {files.slice(1, level + 1).map((s, i) => (
             <motion.button
               key={s}
+              type="button"
+              whileTap={{ scale: 0.91 }}
               aria-current={i + 1 === level ? "page" : undefined}
               initial={{ width: 0, opacity: 0 }}
               animate={{ width: "auto", opacity: 1 }}
@@ -126,15 +141,18 @@ export default function AnimatedBreadcrumbs({
           ))}
         </AnimatePresence>
       </nav>
+
       <motion.button
-        key={level}
-        initial={{ opacity: 0.35, x: -5 }}
-        animate={{ opacity: 1, x: 0 }}
+        type="button"
+        whileTap={{ scale: 0.965 }}
         transition={spring}
         style={{
           ...action,
           ...row,
           width: "100%",
+          height: 44,
+          overflow: "hidden",
+          position: "relative",
           background: "#f5f5f6",
           padding: 12,
           gap: 10,
@@ -142,15 +160,55 @@ export default function AnimatedBreadcrumbs({
           borderRadius: 11,
           marginTop: 9,
         }}
+        aria-label={level === 3 ? "Return to Home" : "Open " + files[level + 1]}
         onClick={() => set((level + 1) % 4)}
       >
-        <Folder size={19} color={accent} fill={accent + "66"} />
-        {files[(level + 1) % 4]}
-        <ChevronRight
-          size={15}
-          color="#97979f"
-          style={{ marginLeft: "auto" }}
-        />
+        <AnimatePresence initial={false} custom={direction}>
+          <motion.span
+            key={level}
+            custom={direction}
+            variants={{
+              enter: (d: number) => ({
+                x: d * 56,
+                opacity: 0,
+                filter: "blur(3px)",
+              }),
+              leave: (d: number) => ({
+                x: -d * 56,
+                opacity: 0,
+                filter: "blur(3px)",
+              }),
+            }}
+            initial="enter"
+            exit="leave"
+            animate={{ x: 0, opacity: 1, filter: "blur(0px)" }}
+            transition={{
+              ...spring,
+              filter: {
+                type: "tween",
+                ease: "easeOut",
+                duration: 0.19 / speed,
+              },
+              opacity: { duration: 0.15 / speed },
+            }}
+            style={{ ...row, position: "absolute", left: 12, gap: 10 }}
+          >
+            {level === 3 ? (
+              <House size={19} color={accent} />
+            ) : (
+              <Folder size={19} color={accent} fill={accent + "66"} />
+            )}
+            {files[(level + 1) % 4]}
+          </motion.span>
+        </AnimatePresence>
+        <motion.span
+          initial={false}
+          animate={{ rotate: level === 3 ? 180 : 0 }}
+          transition={spring}
+          style={{ marginLeft: "auto", display: "grid" }}
+        >
+          <ChevronRight size={15} color="#97979f" />
+        </motion.span>
       </motion.button>
     </div>
   );

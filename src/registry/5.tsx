@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 
 export const info = {
   hint: "Tap to play or pause",
@@ -36,7 +36,92 @@ export default function AIThinkingAnimation({
     setManual(demo);
   }
 
-  const duration = 3.1 / speed;
+  const pen = useRef<SVGGElement>(null);
+  const ink = useRef<SVGGElement>(null);
+  const clock = useRef(64);
+  useEffect(() => {
+    const nib = pen.current!;
+    const lines = Array.from(ink.current!.querySelectorAll("path"));
+    const lengths = lines.map((p) => p.getTotalLength());
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    let id = 0;
+    let last: number | null = null;
+    // The clip repeats every 180 source frames. Only the timeline uses
+    // that unit. Continuous interpolation keeps 90/120 Hz displays smooth.
+    const draw = (time: number) => {
+      const dt = last === null ? 0 : Math.min(time - last, 60);
+      last = time;
+      const t = (clock.current = (clock.current + dt * 0.06 * speed) % 180);
+      if (!playing || !active || reduced.matches) last = null;
+      const starts = [0, 49, 99];
+      const durations = [29, 31, 24];
+      const angleKeys = [
+        [0, -14],
+        [9, -3],
+        [30, -22],
+        [39, -35],
+        [52, -17],
+        [64, -24],
+        [82, -41],
+        [96, -34],
+        [112, -16],
+        [123, -6],
+        [129, -24],
+        [136, -71],
+        [142, -85],
+        [158, -64],
+        [171, -32],
+        [180, -14],
+      ];
+      const row = t < 49 ? 0 : t < 99 ? 1 : 2;
+      const clamp = (v: number) => Math.max(0, Math.min(1, v));
+      const ease = (v: number) => v * v * (3 - 2 * v);
+      const progress = starts.map((start, i) =>
+        clamp((t - start) / durations[i]),
+      );
+      const positions = progress.map((value, i) =>
+        lines[i].getPointAtLength(value * lengths[i]),
+      );
+      let { x, y } = positions[row];
+      const next = angleKeys.findIndex(([frame]) => frame > t);
+      const [at, a] = angleKeys[next - 1],
+        [end, b] = angleKeys[next];
+      const angle = a + (b - a) * ease((t - at) / (end - at));
+      const lift = t - starts[row] - durations[row];
+      if (lift > 0 && row < 2) {
+        const u = ease(lift / (starts[row + 1] - starts[row] - durations[row]));
+        x += (positions[row + 1].x - x) * u;
+        y += (positions[row + 1].y - y) * u - 4 * Math.sin(Math.PI * u);
+      } else if (lift > 0) {
+        const u = ease(clamp(lift / 17)),
+          v = ease(clamp((t - 143) / 37));
+        x += (74 - x) * u;
+        y += (50 - y) * u;
+        x += (24 - x) * v;
+        y += (35 - y) * v - 12 * Math.sin(Math.PI * v);
+      }
+      lines.forEach((line, i) => {
+        line.style.strokeDashoffset = String(1 - progress[i]);
+        line.style.opacity = String(
+          !progress[i] ? 0 : 1 - ease(clamp((t - 129) / 15)),
+        );
+      });
+      nib.setAttribute("transform", `translate(${x} ${y}) rotate(${angle})`);
+      if (playing && active && !reduced.matches)
+        id = requestAnimationFrame(draw);
+    };
+    const restart = () => {
+      cancelAnimationFrame(id);
+      last = null;
+      draw(performance.now());
+    };
+    restart();
+    reduced.addEventListener("change", restart);
+    return () => {
+      cancelAnimationFrame(id);
+      reduced.removeEventListener("change", restart);
+    };
+  }, [active, playing, speed]);
   return (
     <button
       type="button"
@@ -47,78 +132,72 @@ export default function AIThinkingAnimation({
       aria-label={!playing ? "Resume animation" : "Pause animation"}
       style={{
         display: "grid",
-        justifyItems: "center",
-        gap: 13,
-        background: "transparent",
+        placeItems: "center",
+        position: "relative",
         border: 0,
+        padding: "8px 0 18px",
+        gap: 0,
         cursor: "pointer",
-        padding: 12,
-        animationPlayState: active && !!playing ? "running" : "paused",
-        animationDuration: duration + "s",
-        animationDelay: -duration * 0.48 + "s",
+        borderRadius: 28,
+        width: 161,
+        background: "linear-gradient(145deg,#262628,#151516 75%)",
+        boxShadow:
+          "inset 0 1px 1px #ffffff38,0 12px 25px -9px #10102255,0 1px 2px #100e231c",
+        animationPlayState: active && playing ? "running" : "paused",
+        animationDuration: 3 / speed + "s",
       }}
     >
       <style>{`
-.fk5 *{animation-duration:inherit;animation-delay:inherit;animation-play-state:inherit;animation-iteration-count:infinite;animation-timing-function:cubic-bezier(.44,0,.32,1)}
-@keyframes fk5ink{0%,10%{stroke-dashoffset:100} 57%,78%{stroke-dashoffset:0;opacity:1} 92%,100%{stroke-dashoffset:0;opacity:0}}
-@keyframes fk5pen{0%,100%{transform:translate(13px,-13px) rotate(6deg)} 11%{transform:translate(0,0)} 22%{transform:translate(22px,0)} 28%{transform:translate(0,8px)} 39%{transform:translate(22px,8px)} 45%{transform:translate(0,16px)} 55%{transform:translate(13px,16px)} 75%{transform:translate(27px,-6px) rotate(14deg)}}
-@keyframes fk5shine{0%,100%{background-position:100%}80%{background-position:0%}}
-`}</style>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          width: 94,
-          height: 94,
-          background: "linear-gradient(150deg,#37383c,#0c0c10)",
-          borderRadius: 28,
-          boxShadow:
-            "inset 0 1px 2px #ffffff45,0 1px 2px #0003,0 12px 26px -8px #15152350",
-        }}
+      @keyframes fk5shine{from{background-position:115%}80%,to{background-position:-15%}}
+      @media (prefers-reduced-motion:reduce){.fk5 span{animation:none!important}}`}</style>
+      <svg
+        width="114"
+        height="105"
+        viewBox="-2 0 114 105"
+        fill="none"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke="#f8f6f1"
+        aria-hidden
       >
-        <svg
-          width="74"
-          height="74"
-          viewBox="0 0 74 74"
-          fill="none"
-          strokeWidth="2.65"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          stroke="white"
-          aria-hidden
-        >
-          <path d="M39 15H21a6 6 0 0 0-6 6v33a6 6 0 0 0 6 6h29a6 6 0 0 0 6-6V39" />
-          <path
-            d="M25 30h21M25 38h21M25 46h13"
-            pathLength="100"
-            strokeDasharray={100}
-            style={{ animationName: "fk5ink" }}
-          />
-          <g style={{ animationName: "fk5pen", transformOrigin: "25px 30px" }}>
+        <path d="M16 18Q41 17 70 19L69 87Q44 86 16 88Q15 52 16 18Z" />
+        <g ref={ink}>
+          {[35, 55, 75].map((y, i) => (
             <path
-              d="M25 30Q30 2 52 5l-4 9-7 3 5 .2Q39 27 25 30Z"
-              fill={accent}
-              stroke={accent}
+              key={y}
+              d={`M24 ${y}q7-2 11-8c-6 12 1 10 12-.4q-5 16 ${i === 2 ? 10 : 13} ${i === 2 ? 2 : 0}`}
+              pathLength={1}
+              strokeDasharray="1 1"
+              style={{ strokeDashoffset: 1 }}
             />
-            <path d="M25 30q7-11 17-17" strokeWidth="1.8" stroke="#212227" />
-          </g>
-        </svg>
-      </div>
+          ))}
+        </g>
+        <g ref={pen} stroke={accent} transform="translate(44 55) rotate(-25)">
+          <path
+            fill="#1c1c1e"
+            d="M9-1C19-14 41-17 44-6q1 4-6 6c8 2 3 9-6 8q2 7-8 4Q15 9 9-1Z"
+          />
+          <path d="M0 0q14-3 33-4" />
+        </g>
+      </svg>
       <span
         style={{
-          fontWeight: 520,
-          fontSize: 15,
-          letterSpacing: "-.48px",
+          fontWeight: 510,
+          fontSize: 12,
+          letterSpacing: "-.37px",
           color: "transparent",
           backgroundClip: "text",
           backgroundImage:
-            "linear-gradient(95deg,#24242a 36%,#aaaab6 50%,#24242a 64%)",
+            "linear-gradient(98deg,#bbbbc0 33%,#ffffff 49%,#bbbbc0 64%)",
           backgroundSize: "320% 100%",
           animationName: "fk5shine",
+          animationDuration: "inherit",
+          animationPlayState: "inherit",
+          animationIterationCount: "infinite",
         }}
       >
-        Thinking…
+        Writing your note…
       </span>
     </button>
   );

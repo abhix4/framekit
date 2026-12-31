@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useId } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Search, X, ArrowUpRight } from "lucide-react";
 
@@ -57,12 +57,22 @@ export default function ExpandingSearch({
 
   const [open, show] = useState(false),
     [q, query] = useState("");
+  const [highlight, focus] = useState(-1);
+  const list = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  function choose(text: string) {
+    query(text);
+    focus(-1);
+  }
   const matches = ["Architecture", "Art direction", "Photography"].filter((x) =>
     x.toLowerCase().includes(q.toLowerCase()),
   );
   const close = () => {
     show(false);
+    focus(-1);
     query("");
+    trigger.current?.focus({ preventScroll: true });
   };
   useEffect(() => {
     if (!active || !demo) return;
@@ -94,24 +104,49 @@ export default function ExpandingSearch({
   return (
     <motion.div
       initial={false}
-      animate={{ width: open ? 246 : 54, borderRadius: open ? 22 : 27 }}
+      animate={{
+        width: open ? 246 : 54,
+        height: open ? 62 + 37 * Math.max(matches.length, 1) : 54,
+        borderRadius: open ? 22 : 27,
+      }}
       transition={spring}
       style={{ ...panel, overflow: "hidden" }}
       onKeyDown={(e) => {
-        if (e.key === "Escape") close();
-        if (
-          e.key === "Enter" &&
-          e.target instanceof HTMLInputElement &&
-          matches.length
-        )
-          query(matches[0]);
+        if (e.key === "Escape") {
+          e.preventDefault();
+          close();
+          return;
+        }
+        if (!(e.target instanceof HTMLInputElement) || !matches.length) return;
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          focus((i) =>
+            i === -1
+              ? e.key === "ArrowUp"
+                ? matches.length - 1
+                : 0
+              : (i + matches.length + (e.key === "ArrowUp" ? -1 : 1)) %
+                matches.length,
+          );
+        }
+        if (e.key === "Enter") {
+          e.preventDefault();
+          choose(matches[highlight] ?? matches[0]);
+        }
       }}
     >
       <div style={{ ...row, height: 54 }}>
-        <button
+        <motion.button
+          type="button"
+          ref={trigger}
+          whileTap={{ scale: 0.84 }}
+          animate={{ rotate: open ? -12 : 0 }}
+          transition={spring}
           aria-label="Search"
           aria-expanded={open}
-          onClick={() => show(true)}
+          onClick={() =>
+            open ? input.current?.focus({ preventScroll: true }) : show(true)
+          }
           style={{
             ...action,
             color: accent,
@@ -121,15 +156,29 @@ export default function ExpandingSearch({
           }}
         >
           <Search size={22} />
-        </button>
+        </motion.button>
         {open && (
           <>
-            <input
+            <motion.input
+              ref={input}
+              role="combobox"
+              aria-autocomplete="list"
+              aria-controls={list}
+              aria-expanded={open}
+              aria-activedescendant={
+                highlight < 0 ? undefined : list + "-" + highlight
+              }
+              initial={{ opacity: 0, x: -8 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.17 / speed, delay: 0.07 / speed }}
               aria-label="Search collections"
               autoFocus={!demo}
               value={q}
               placeholder="Search…"
-              onChange={(e) => query(e.target.value)}
+              onChange={(e) => {
+                query(e.target.value);
+                focus(-1);
+              }}
               style={{
                 outline: 0,
                 fontSize: 14,
@@ -140,29 +189,51 @@ export default function ExpandingSearch({
                 background: "transparent",
               }}
             />
-            <button
+            <motion.button
+              type="button"
+              initial={{ rotate: -80, scale: 0.5 }}
+              animate={{ rotate: 0, scale: 1 }}
+              transition={spring}
               aria-label="Close"
               style={{ ...action, width: 41, height: 44, flexShrink: 0 }}
               onClick={close}
             >
               <X size={17} />
-            </button>
+            </motion.button>
           </>
         )}
       </div>
       <AnimatePresence>
         {open && (
           <motion.div
-            initial={{ height: 0 }}
-            animate={{ height: "auto" }}
-            exit={{ height: 0 }}
+            role="listbox"
+            id={list}
+            aria-label="Collections"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
             transition={spring}
           >
             <div style={{ padding: "0 8px 8px", whiteSpace: "nowrap" }}>
               {matches.length ? (
-                matches.map((name) => (
+                matches.map((name, i) => (
                   <motion.button
                     key={name}
+                    id={list + "-" + i}
+                    role="option"
+                    aria-selected={i === highlight}
+                    type="button"
+                    tabIndex={-1}
+                    initial={{ y: 8, opacity: 0 }}
+                    animate={{
+                      y: 0,
+                      opacity: 1,
+                      backgroundColor:
+                        i === highlight ? accent + "15" : "#ffffff",
+                      color: i === highlight ? accent : "#17181a",
+                    }}
+                    transition={{ ...spring, delay: (i * 0.024) / speed }}
+                    onPointerMove={() => focus(i)}
                     style={{
                       ...action,
                       ...row,
@@ -172,8 +243,9 @@ export default function ExpandingSearch({
                       borderRadius: 12,
                       gap: 12,
                     }}
-                    whileHover={{ backgroundColor: "#f3f3f6" }}
-                    onClick={() => query(name)}
+                    whileTap={{ scale: 0.975 }}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => choose(name)}
                   >
                     <ArrowUpRight size={15} color="#999" />
                     {name}

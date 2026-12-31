@@ -67,7 +67,14 @@ export default function AnimatedCheckbox({
     <div style={{ ...panel, padding: "10px 18px", width: 224 }}>
       {["Draw wireframes", "Refine transitions", "Ship prototype"].map(
         (text, i) => (
-          <button
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.971 }}
+            transition={{
+              type: "spring",
+              stiffness: 510 * speed ** 2,
+              damping: 27 * speed,
+            }}
             key={i}
             role="checkbox"
             aria-checked={checked[i]}
@@ -101,40 +108,50 @@ export default function AnimatedCheckbox({
               }}
             >
               {checked[i] && (
-                <>
-                  <motion.span
-                    initial={{ opacity: 0.3, scale: 1 }}
-                    animate={{ opacity: 0, scale: 2.25 }}
-                    transition={{ duration: 0.45 / speed }}
-                    style={{
-                      position: "absolute",
-                      inset: -1,
-                      borderRadius: 12,
-                      background: accent,
-                    }}
-                  />
-                  <svg width="16" height="16">
-                    <motion.path
-                      d="M3 8.5 L6.2 11.5 13 4.5"
-                      stroke="white"
-                      strokeWidth={2}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      fill="none"
-                      initial={{ pathLength: 0 }}
-                      animate={{ pathLength: 1 }}
-                      transition={{ duration: 0.22 / speed }}
-                    />
-                  </svg>
-                </>
+                <motion.span
+                  initial={{ opacity: 0.3, scale: 1 }}
+                  animate={{ opacity: 0, scale: 2.25 }}
+                  transition={{ duration: 0.45 / speed }}
+                  style={{
+                    position: "absolute",
+                    inset: -1,
+                    borderRadius: 12,
+                    background: accent,
+                  }}
+                />
               )}
+              <svg width="16" height="16">
+                <motion.path
+                  d="M3 8.5 L6.2 11.5 13 4.5"
+                  stroke="white"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  fill="none"
+                  initial={false}
+                  animate={{ pathLength: +checked[i], opacity: +checked[i] }}
+                  transition={{ duration: 0.22 / speed }}
+                />
+              </svg>
             </motion.span>
-            <span style={{ position: "relative" }}>
+            <motion.span
+              initial={false}
+              animate={{
+                x: checked[i] ? 2 : 0,
+                color: checked[i] ? "#888991" : "#212126",
+              }}
+              transition={{ duration: 0.18 / speed }}
+              style={{ position: "relative" }}
+            >
               {text}
               <motion.span
                 initial={false}
                 animate={{ scaleX: checked[i] ? 1 : 0 }}
-                transition={{ duration: 0.2 / speed }}
+                transition={{
+                  duration: 0.2 / speed,
+                  delay: checked[i] ? 0.08 / speed : 0,
+                  ease: [0.19, 1, 0.22, 1],
+                }}
                 style={{
                   position: "absolute",
                   inset: "50% 0 auto",
@@ -143,8 +160,8 @@ export default function AnimatedCheckbox({
                   transformOrigin: "left",
                 }}
               />
-            </span>
-          </button>
+            </motion.span>
+          </motion.button>
         ),
       )}
     </div>

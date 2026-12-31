@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Radio } from "lucide-react";
 
 export const info = {
@@ -29,12 +29,21 @@ export default function RadarScanner({
   }
 
   const [fast, setFast] = useState(false);
-  const t = (fast ? 1.35 : 3.6) / speed;
+  const t = 3.6;
+  const dial = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    // Preserve the scan angle when changing speed, including its echoes.
+    const rate = fast ? (speed * t) / 1.35 : speed;
+    for (const effect of dial.current!.getAnimations({ subtree: true })) {
+      effect.updatePlaybackRate(rate);
+    }
+  }, [fast, speed]);
   const run = active && playing ? "running" : "paused";
   return (
     <button
       type="button"
-      aria-label="Increase scanning speed"
+      ref={dial}
+      aria-label={fast ? "Reduce scanning speed" : "Increase scanning speed"}
       aria-pressed={fast}
       onClick={() => {
         setManual(true);
@@ -55,6 +64,18 @@ export default function RadarScanner({
       }}
     >
       <style>{`@keyframes fk37scan{to{transform:rotate(360deg)}}@keyframes fk37ping{0%,100%{opacity:1;transform:scale(1.2)}50%,95%{opacity:.16;transform:scale(.76)}}`}</style>
+      <span
+        aria-hidden
+        style={{
+          position: "absolute",
+          width: 158,
+          height: 158,
+          borderRadius: "50%",
+          background:
+            "repeating-conic-gradient(#d2fff16b 0deg 0.9deg, transparent 1deg 6deg)",
+          maskImage: "radial-gradient(transparent 64%,black 65%)",
+        }}
+      />
       {[46, 80, 119, 157].map((r) => (
         <span
           key={r}

@@ -37,28 +37,46 @@ export default function ProgressCapsule({
     setManual(demo);
   }
 
-  const [progress, setProgress] = useState(0.37);
+  const [progress, setProgress] = useState(37);
+  const position = useRef(0.37);
+  const fill = useRef<HTMLSpanElement>(null);
+  function reset() {
+    setProgress(0);
+    position.current = 0;
+    fill.current!.style.clipPath = "inset(0 100% 0 0 round 5px)";
+  }
 
-  const done = progress >= 1;
+  const done = progress >= 100;
   useEffect(() => {
     if (!active || !playing || (!demo && done)) return;
     if (done) {
-      const timer = window.setTimeout(() => setProgress(0), 1400 / speed);
+      const timer = window.setTimeout(reset, 1400 / speed);
       return () => clearTimeout(timer);
     }
-    const timer = window.setInterval(
-      () => setProgress((p) => Math.min(1, p + speed / 125)),
-      32,
-    );
-    return () => clearInterval(timer);
+
+    let frame = 0,
+      last = performance.now();
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const tick = (now: number) => {
+      const dt = Math.max(0, Math.min(67, now - last));
+      last = now;
+      const p = (position.current = Math.min(
+        1,
+        position.current + (dt * speed) / 4000,
+      ));
+      const percent = Math.floor(p * 100);
+      setProgress(percent);
+      const edge = reduced ? percent : p * 100;
+      fill.current!.style.clipPath = `inset(0 ${100 - edge}% 0 0 round 5px)`;
+      if (p < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
   }, [playing, active, done, demo, speed]);
   const Icon = done ? RotateCcw : !playing ? Play : Pause;
   const text = done
     ? "Exported"
-    : (!playing ? "Paused" : "Exporting") +
-      " · " +
-      Math.floor(progress * 100) +
-      "%";
+    : (!playing ? "Paused" : "Exporting") + " · " + progress + "%";
   return (
     <button
       type="button"
@@ -69,7 +87,7 @@ export default function ProgressCapsule({
       onKeyDown={rememberPlayback}
       onClick={() => {
         if (done) {
-          setProgress(0);
+          reset();
           setManual(true);
         } else togglePlayback();
       }}
@@ -96,6 +114,7 @@ export default function ProgressCapsule({
       {[false, true].map((light) => (
         <span
           key={String(light)}
+          ref={light ? fill : null}
           aria-hidden={light}
           style={{
             display: "flex",
@@ -109,8 +128,7 @@ export default function ProgressCapsule({
               ? {
                   background: accent,
                   color: "#fff",
-                  clipPath:
-                    "inset(0 " + 100 * (1 - progress) + "% 0 0 round 5px)",
+                  clipPath: "inset(0 63% 0 0 round 5px)",
                 }
               : {}),
           }}
