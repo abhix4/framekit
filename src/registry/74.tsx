@@ -1,34 +1,190 @@
 "use client";
-import { useRef, useState, useEffect, type CSSProperties } from "react";
-import { motion, useReducedMotion } from "motion/react";
-import { Timer, Goal, Footprints } from "lucide-react";
+import {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  type PointerEvent,
+} from "react";
+import {
+  animate,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+  type MotionValue,
+} from "motion/react";
+import { Timer, Footprints, Goal, Play, RotateCcw } from "lucide-react";
 
 export const info = {
   hint: "Swipe between pages",
-  description: "Drag the widget carousel and release to snap to a page.",
-  accent: "#fc7846",
+  description:
+    "Drag a row of widgets. Release gently or flick to snap to the next page.",
+  accent: "#fb753c",
   category: "Transitions",
   threshold: 44,
   ease: [0.15, 0.85, 0.22, 1] as [number, number, number, number],
 };
-
 type Props = {
   demo?: boolean;
   accent?: string;
   speed?: number;
   active?: boolean;
-  ease?: [number, number, number, number];
   threshold?: number;
+  ease?: [number, number, number, number];
 };
+const pages = ["Focus timer", "Weekly goal", "Daily steps"];
+const stride = 195;
+const bound = (n: number) => Math.max(0, Math.min(2, n));
 
-const button: CSSProperties = {
-  border: 0,
-  padding: 0,
-  cursor: "pointer",
-  color: "inherit",
-  background: "none",
-  font: "inherit",
-};
+function Widget({
+  index,
+  position,
+  color,
+}: {
+  index: number;
+  position: MotionValue<number>;
+  color: string;
+}) {
+  const relative = useTransform(position, (p) => index - p);
+  const x = useTransform(relative, (d) => d * stride);
+  const scale = useTransform(relative, [-1, 0, 1], [0.875, 1, 0.875]);
+  const opacity = useTransform(
+    relative,
+    [-1, -0.58, 0, 0.58, 1],
+    [0.65, 0.88, 1, 0.88, 0.65],
+  );
+  const displacement = useTransform(relative, (d) => -d * 14);
+  const ContentIcon = [Timer, Goal, Footprints][index];
+  return (
+    <motion.div
+      style={{
+        position: "absolute",
+        left: 42,
+        top: 0,
+        width: 166,
+        height: 105,
+        borderRadius: 23,
+        overflow: "hidden",
+        padding: "13px 17px",
+        color: "white",
+        x,
+        scale,
+        opacity,
+        background:
+          "linear-gradient(145deg,color-mix(in srgb, white 23%," +
+          color +
+          ")," +
+          color +
+          " 61%,color-mix(in srgb,black 8%," +
+          color +
+          "))",
+        boxShadow: "inset 0 1px 2px #fff5,0 9px 16px -9px " + color + "87",
+      }}
+    >
+      <motion.div style={{ x: displacement }}>
+        <div
+          style={{
+            fontSize: 11,
+            fontWeight: 590,
+            display: "flex",
+            alignItems: "center",
+            gap: 4,
+          }}
+        >
+          <ContentIcon size={14} />
+          {["Focus", "On track", "Steps"][index]}
+        </div>
+        <div
+          style={{
+            marginTop: 6,
+            fontSize: 30,
+            letterSpacing: "-1.4px",
+            fontWeight: 630,
+            lineHeight: 1.1,
+          }}
+        >
+          {["25:00", "68%", "8,230"][index]}
+        </div>
+        {index === 0 ? (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              marginTop: 9,
+            }}
+          >
+            <div
+              style={{
+                height: 4,
+                width: 84,
+                borderRadius: 5,
+                background: "#fff6",
+              }}
+            >
+              <div
+                style={{
+                  height: 4,
+                  width: 54,
+                  borderRadius: 5,
+                  background: "white",
+                }}
+              />
+            </div>
+            <RotateCcw size={13} />
+            <Play size={13} fill="white" />
+          </div>
+        ) : index === 1 ? (
+          <svg
+            width={55}
+            height={55}
+            style={{ position: "absolute", right: -4, top: 8 }}
+          >
+            <circle
+              cx={27}
+              cy={27}
+              r={22}
+              fill="none"
+              stroke="#fff4"
+              strokeWidth={7}
+            />
+            <circle
+              cx={27}
+              cy={27}
+              r={22}
+              fill="none"
+              stroke="#fff"
+              strokeWidth={7}
+              strokeLinecap="round"
+              strokeDasharray="94 140"
+              transform="rotate(-90 27 27)"
+            />
+          </svg>
+        ) : (
+          <div
+            style={{ display: "flex", alignItems: "end", height: 26, gap: 3 }}
+          >
+            {[8, 11, 6, 16, 24, 14, 18, 7, 15, 20, 23, 10, 18, 4, 13, 22].map(
+              (v, i) => (
+                <span
+                  key={i}
+                  style={{
+                    height: v,
+                    background: i === 15 ? "#fff" : "#ffffff86",
+                    borderRadius: 2,
+                    flex: 1,
+                  }}
+                />
+              ),
+            )}
+          </div>
+        )}
+      </motion.div>
+    </motion.div>
+  );
+}
+
 export default function SwipePage({
   demo = false,
   accent = info.accent,
@@ -38,40 +194,73 @@ export default function SwipePage({
   threshold = info.threshold,
 }: Props = {}) {
   const reduced = useReducedMotion();
-  const duration = active && !reduced ? 0.44 / speed : 0;
-
+  const duration = active && !reduced ? 1 / speed : 0;
   const [page, setPage] = useState(0);
-  const [drag, setDrag] = useState(0);
-  const anchor = useRef<{ x: number; width: number; time: number } | null>(
-    null,
+  const position = useMotionValue(0);
+  const anchor = useRef<{
+    id: number;
+    start: number;
+    unit: number;
+    origin: number;
+    time: number;
+    last: number;
+    velocity: number;
+  } | null>(null);
+  const next = useRef(0);
+  const snap = useCallback(
+    (n: number) => {
+      next.current = bound(n);
+      setPage(next.current);
+      if (duration)
+        animate(position, next.current, { duration: 0.49 * duration, ease });
+      else position.jump(next.current);
+    },
+    [position, duration, ease],
   );
   useEffect(() => {
-    if (!demo || !active || reduced) return;
+    if (!demo || !duration) return;
+    let direction = 1;
     const advance = () => {
-      setPage((v) => (v + 1) % 3);
+      if (next.current === 0) direction = 1;
+      if (next.current === 2) direction = -1;
+      snap(next.current + direction);
     };
-    const start = window.setTimeout(advance, 60);
-    const timer = window.setInterval(advance, 1650 / speed);
+    const lead = setTimeout(advance, 80);
+    const timer = setInterval(advance, 1600 * duration);
     return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(start);
+      clearTimeout(lead);
+      clearInterval(timer);
     };
-  }, [active, demo, reduced, speed]);
-  const pages = ["Focus timer", "Weekly goal", "Daily steps"];
-  const colors = [accent, "#805ee5", "#25ae7a"];
-  const snap = (i: number) => setPage(Math.max(0, Math.min(2, i)));
+  }, [duration, demo, snap]);
+  function release(e: PointerEvent<HTMLDivElement>, cancel = false) {
+    const a = anchor.current;
+    if (!a || a.id !== e.pointerId) return;
+    const dx = (e.clientX - a.start) * a.unit;
+    const flick =
+      Math.abs(dx) > 8 &&
+      e.timeStamp - a.time < 70 &&
+      Math.abs(a.velocity) > 0.48;
+    const n = cancel
+      ? Math.round(a.origin)
+      : flick
+        ? Math.round(a.origin) - Math.sign(a.velocity)
+        : Math.abs(dx) > threshold
+          ? Math.round(a.origin) - Math.sign(dx)
+          : Math.round(a.origin);
+    anchor.current = null;
+    snap(n);
+  }
   return (
     <div
       style={{
+        width: 252,
+        padding: "16px 0 11px",
         background: "#fff",
-        border: "1px solid #00000009",
-        boxShadow:
-          "0 1px 2px #10131c0a,0 8px 18px -6px #10131c14,0 20px 32px -14px #10131c12",
-        borderRadius: 24,
-        width: 249,
-        padding: "15px 0",
+        color: "#202126",
+        border: "1px solid #eaebef",
+        borderRadius: 26,
+        boxShadow: "0 2px 4px #101c4508,0 15px 28px -12px #10183820",
         overflow: "hidden",
-        color: "#222326",
         userSelect: "none",
       }}
     >
@@ -79,7 +268,7 @@ export default function SwipePage({
         tabIndex={0}
         role="group"
         aria-label="Widgets"
-        style={{ touchAction: "pan-y", cursor: "grab" }}
+        style={{ touchAction: "pan-y", cursor: "grab", outlineOffset: -2 }}
         onKeyDown={(e) => {
           if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
             e.preventDefault();
@@ -87,128 +276,83 @@ export default function SwipePage({
           }
         }}
         onPointerDown={(e) => {
+          if (!e.isPrimary || e.button !== 0) return;
+          position.stop();
           e.currentTarget.setPointerCapture(e.pointerId);
           anchor.current = {
-            x: e.clientX,
-            width: e.currentTarget.getBoundingClientRect().width,
+            id: e.pointerId,
+            start: e.clientX,
+            origin: position.get(),
+            unit: 250 / e.currentTarget.getBoundingClientRect().width,
             time: e.timeStamp,
+            last: e.clientX,
+            velocity: 0,
           };
         }}
         onPointerMove={(e) => {
           const a = anchor.current;
-          if (!a) return;
-          const dx = ((e.clientX - a.x) * 247) / a.width;
-          setDrag(
-            (page === 0 && dx > 0) || (page === 2 && dx < 0) ? dx * 0.23 : dx,
+          if (!a || a.id !== e.pointerId) return;
+          const px = (e.clientX - a.start) * a.unit;
+          const target = a.origin - px / stride;
+          const local = Math.max(
+            Math.round(a.origin) - 1,
+            Math.min(Math.round(a.origin) + 1, target),
           );
+          const clamped = bound(local);
+          position.set(clamped + 0.21 * Math.tanh((target - clamped) * 1.5));
+          a.velocity =
+            ((e.clientX - a.last) * a.unit) / Math.max(1, e.timeStamp - a.time);
+          a.last = e.clientX;
+          a.time = e.timeStamp;
         }}
-        onPointerUp={(e) => {
-          const a = anchor.current;
-          if (!a) return;
-          const dx = ((e.clientX - a.x) * 247) / a.width;
-          if (
-            Math.abs(dx) > threshold ||
-            Math.abs(dx) / Math.max(1, e.timeStamp - a.time) > 0.48
-          )
-            snap(page - Math.sign(dx));
-        }}
-        onLostPointerCapture={() => {
-          setDrag(0);
-          anchor.current = null;
-        }}
+        onPointerUp={(e) => release(e)}
+        onPointerCancel={(e) => release(e, true)}
+        onLostPointerCapture={(e) => release(e, true)}
       >
-        <div
+        <motion.div
+          key={page}
+          initial={{ opacity: 0.45, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24 * duration, ease }}
           style={{
             textAlign: "center",
-            fontSize: 13,
-            fontWeight: 620,
+            fontSize: 14,
+            fontWeight: 630,
+            letterSpacing: "-.3px",
             marginBottom: 14,
           }}
         >
           {pages[page]}
-        </div>
-        <motion.div
-          initial={false}
-          animate={{ x: 44 - page * 199 + drag }}
-          transition={{ duration: drag ? 0 : duration, ease }}
-          style={{ display: "flex", gap: 40 }}
-        >
-          {pages.map((name, i) => (
-            <div
-              key={name}
-              style={{
-                display: "grid",
-                placeItems: "center",
-                flex: "0 0 159px",
-                height: 101,
-                borderRadius: 23,
-                background:
-                  "linear-gradient(145deg,color-mix(in srgb, white 23%, " +
-                  colors[i] +
-                  ")," +
-                  colors[i] +
-                  ")",
-                color: "white",
-                boxShadow: "0 8px 15px -10px " + colors[i],
-              }}
-            >
-              <div
-                style={{
-                  textAlign: "center",
-                  fontSize: 30,
-                  letterSpacing: "-1px",
-                  fontWeight: 610,
-                }}
-              >
-                {["25:00", "68%", "8,230"][i]}
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 6,
-                    fontSize: 11,
-                    letterSpacing: "-.1px",
-                    marginTop: 6,
-                  }}
-                >
-                  {
-                    [
-                      <Timer key={0} size={15} />,
-                      <Goal key={1} size={15} />,
-                      <Footprints key={2} size={15} />,
-                    ][i]
-                  }
-                  {["Focus", "On track", "Steps"][i]}
-                </div>
-              </div>
-            </div>
-          ))}
         </motion.div>
+        <div style={{ height: 105, position: "relative" }}>
+          {[accent, "#8763e8", "#1eb389"].map((color, i) => (
+            <Widget index={i} key={i} position={position} color={color} />
+          ))}
+        </div>
       </div>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          marginTop: 12,
-        }}
-      >
+      <div style={{ display: "flex", justifyContent: "center", marginTop: 10 }}>
         {pages.map((name, i) => (
           <button
-            aria-label={name}
-            aria-pressed={page === i}
-            style={{ ...button, padding: 5 }}
             key={name}
+            aria-label={name}
+            aria-pressed={i === page}
+            type="button"
             onClick={() => snap(i)}
+            style={{
+              padding: 5,
+              border: 0,
+              background: "none",
+              cursor: "pointer",
+            }}
           >
-            <div
-              style={{
-                width: 6,
-                height: 6,
-                borderRadius: 6,
-                background: page === i ? "#252526" : "#d6d6da",
+            <motion.div
+              initial={false}
+              animate={{
+                width: i === page ? 12 : 6,
+                backgroundColor: i === page ? "#242427" : "#d7d7dd",
               }}
+              transition={{ duration: 0.22 * duration, ease }}
+              style={{ height: 6, borderRadius: 8 }}
             />
           </button>
         ))}

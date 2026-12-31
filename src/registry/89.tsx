@@ -1,15 +1,27 @@
 "use client";
-import { useId, useState, useEffect, type PointerEvent } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+} from "react";
+import {
+  animate,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+} from "motion/react";
 
 export const info = {
   hint: "Rotate to set minutes",
-  description: "A circular time picker snaps to one-minute intervals.",
-  accent: "#ef7844",
+  description:
+    "Choose a preset or turn the dial. The hand tracks fractional minutes and snaps to the closest minute on release.",
+  accent: "#f57432",
   category: "Inputs",
   ease: [0.25, 1, 0.3, 1] as [number, number, number, number],
 };
-
 type Props = {
   demo?: boolean;
   accent?: string;
@@ -17,6 +29,9 @@ type Props = {
   active?: boolean;
   ease?: [number, number, number, number];
 };
+const wrap = (n: number) => ((n % 60) + 60) % 60;
+const near = (now: number, minutes: number) =>
+  minutes + Math.round((now - minutes) / 60) * 60;
 
 export default function TimeDial({
   demo = false,
@@ -26,157 +41,256 @@ export default function TimeDial({
   ease = info.ease,
 }: Props = {}) {
   const reduced = useReducedMotion();
-  const duration = active && !reduced ? 0.44 / speed : 0;
-
-  const [minutes, setMinutes] = useState(22);
+  const duration = active && !reduced ? 1 / speed : 0;
+  const [value, setValue] = useState(22);
+  const target = useRef(22);
+  const pointer = useRef<{ id: number; initial: number } | null>(null);
+  const position = useMotionValue(22);
+  const angle = useTransform(position, (n) => 6 * n);
+  const number = useTransform(position, (n) =>
+    String(wrap(Math.round(n))).padStart(2, "0"),
+  );
+  const sweep = useTransform(position, (n) => wrap(n) / 60);
+  const select = useCallback(
+    (minute: number, time = 0.36) => {
+      const n = wrap(minute);
+      setValue(n);
+      target.current = n;
+      if (duration)
+        animate(position, near(position.get(), n), {
+          duration: duration * time,
+          ease,
+        });
+      else position.jump(n);
+    },
+    [position, duration, ease],
+  );
   useEffect(() => {
-    if (!demo || !active || reduced) return;
-    const advance = () => {
-      setMinutes((v) => (v === 22 ? 45 : v === 45 ? 9 : 22));
-    };
-    const start = window.setTimeout(advance, 60);
-    const timer = window.setInterval(advance, 1650 / speed);
+    if (!demo || !duration) return;
+    const advance = () =>
+      select(
+        target.current === 15
+          ? 30
+          : target.current === 30
+            ? 45
+            : target.current === 45
+              ? 5
+              : 15,
+        0.66,
+      );
+    const lead = setTimeout(advance, 110);
+    const timer = setInterval(advance, 1600 * duration);
     return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(start);
+      clearTimeout(lead);
+      clearInterval(timer);
     };
-  }, [active, demo, reduced, speed]);
-  const id = useId();
+  }, [demo, select, duration]);
+
   function turn(e: PointerEvent<HTMLDivElement>) {
-    const { width, height, left, top } =
+    const { left, top, width, height } =
       e.currentTarget.getBoundingClientRect();
     const x = e.clientX - left - width / 2,
       y = e.clientY - top - height / 2;
-    if (Math.hypot(x, y) < width * 0.2) return;
-    setMinutes(Math.round((Math.atan2(x, -y) * 30) / Math.PI + 60) % 60);
+    if (Math.hypot(x, y) < width * 0.19) return;
+    const minute = (Math.atan2(x, -y) * 30) / Math.PI;
+    position.set(near(position.get(), minute));
+    setValue(wrap(Math.round(minute)));
   }
-  const motionStyle = { duration: demo ? duration * 1.45 : 0, ease };
+  function release(e: PointerEvent<HTMLDivElement>, cancel = false) {
+    const hold = pointer.current;
+    if (!hold || hold.id !== e.pointerId) return;
+    pointer.current = null;
+    select(cancel ? hold.initial : Math.round(position.get()), 0.22);
+  }
+
   return (
     <div
-      role="slider"
-      aria-label="Time in minutes"
-      aria-valuemin={0}
-      aria-valuemax={59}
-      aria-valuenow={minutes}
-      tabIndex={0}
       style={{
-        background: "#fff",
-        border: "1px solid #00000009",
-        boxShadow:
-          "0 1px 2px #10131c0a,0 8px 18px -6px #10131c14,0 20px 32px -14px #10131c12",
-        borderRadius: 24,
-        width: 196,
-        height: 196,
-        position: "relative",
+        width: 210,
+        height: 210,
+        padding: 8,
+        color: "#1b1d24",
         display: "grid",
-        placeItems: "center",
-        touchAction: "none",
-        userSelect: "none",
-        cursor: "grab",
-      }}
-      onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture(e.pointerId);
-        turn(e);
-      }}
-      onPointerMove={(e) => {
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) turn(e);
-      }}
-      onKeyDown={(e) => {
-        const keys: Record<string, number> = {
-          Home: 0,
-          End: 59,
-          ArrowRight: minutes + 1,
-          ArrowUp: minutes + 1,
-          ArrowLeft: minutes - 1,
-          ArrowDown: minutes - 1,
-        };
-        if (e.key in keys) {
-          e.preventDefault();
-          setMinutes((keys[e.key] + 60) % 60);
-        }
+        justifyItems: "center",
+        alignContent: "start",
+        gap: 6,
+        borderRadius: 29,
+        background: "white",
+        border: "1px solid #ebebed",
+        boxShadow: "0 2px 4px #101c4508,0 15px 28px -12px #10183820",
       }}
     >
-      <svg width={184} height={184}>
-        <defs>
-          <linearGradient id={id}>
-            <stop stopColor={accent} stopOpacity=".25" />
-            <stop offset="1" stopColor={accent} />
-          </linearGradient>
-        </defs>
-        <circle
-          cx={92}
-          cy={92}
-          r={75}
-          fill="none"
-          stroke="#f3f3f5"
-          strokeWidth={18}
-        />
-        <motion.circle
-          cx={92}
-          cy={92}
-          r={75}
-          fill="none"
-          stroke={"url(#" + id + ")"}
-          strokeWidth={18}
-          initial={false}
-          animate={{ pathLength: minutes / 60 }}
-          transition={motionStyle}
-          style={{ rotate: -90, transformOrigin: "center" }}
-        />
-        {Array.from({ length: 60 }, (_, i) => (
-          <path
-            key={i}
-            d={"M92 12v" + (i % 5 ? 5 : 10)}
-            transform={"rotate(" + i * 6 + " 92 92)"}
-            stroke="#282a30"
-            strokeOpacity={i % 5 ? 0.25 : 0.6}
-            strokeWidth={i % 5 ? 1 : 1.5}
-            strokeLinecap="round"
-          />
-        ))}
-      </svg>
-      <motion.div
-        initial={false}
-        animate={{ rotate: minutes * 6 }}
-        transition={motionStyle}
-        style={{ position: "absolute", inset: 0 }}
+      <div
+        role="slider"
+        aria-label="Time in minutes"
+        aria-valuemin={0}
+        aria-valuemax={59}
+        aria-valuenow={value}
+        aria-valuetext={value + " minutes"}
+        tabIndex={0}
+        onPointerDown={(e) => {
+          if (!e.isPrimary || e.button !== 0) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          position.stop();
+          pointer.current = { id: e.pointerId, initial: value };
+          turn(e);
+        }}
+        onPointerMove={(e) => {
+          if (e.pointerId === pointer.current?.id) turn(e);
+        }}
+        onPointerUp={(e) => release(e)}
+        onPointerCancel={(e) => release(e, true)}
+        onLostPointerCapture={(e) => release(e, true)}
+        onKeyDown={(e) => {
+          const keys: Record<string, number> = {
+            Home: 0,
+            End: 59,
+            ArrowLeft: -1,
+            ArrowRight: 1,
+            ArrowUp: 1,
+            ArrowDown: -1,
+            PageUp: 5,
+            PageDown: -5,
+          };
+          if (e.key in keys) {
+            e.preventDefault();
+            select(
+              ["Home", "End"].includes(e.key)
+                ? keys[e.key]
+                : target.current + keys[e.key],
+            );
+          }
+        }}
+        style={{
+          position: "relative",
+          width: 156,
+          height: 156,
+          touchAction: "none",
+          userSelect: "none",
+          cursor: "grab",
+          display: "grid",
+          placeItems: "center",
+          borderRadius: "50%",
+        }}
       >
+        <svg width={156} height={156} aria-hidden="true">
+          <circle
+            cx={78}
+            cy={78}
+            r={64}
+            stroke="#f5f5f8"
+            strokeWidth={19}
+            fill="none"
+          />
+          <motion.circle
+            cx={78}
+            cy={78}
+            r={64}
+            stroke={accent}
+            strokeOpacity={0.16}
+            strokeWidth={19}
+            fill="none"
+            style={{
+              rotate: -90,
+              transformOrigin: "center",
+              pathLength: sweep,
+            }}
+          />
+          {Array.from({ length: 60 }, (_, i) => (
+            <path
+              key={i}
+              d={"M78 9v" + (i % 5 ? 5 : 10)}
+              stroke={i <= value ? accent : "#b2b3ba"}
+              strokeLinecap="round"
+              strokeWidth={i % 5 ? 1.5 : 2}
+              strokeOpacity={i % 5 ? 0.64 : 1}
+              transform={"rotate(" + i * 6 + " 78 78)"}
+            />
+          ))}
+        </svg>
+        <motion.div style={{ position: "absolute", inset: 0, rotate: angle }}>
+          <div
+            style={{
+              position: "absolute",
+              left: 76.5,
+              top: 2,
+              background: accent,
+              width: 3,
+              height: 24,
+              borderRadius: 5,
+              boxShadow: "0 0 0 1.5px white",
+            }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              left: 74.5,
+              top: 22,
+              width: 7,
+              height: 7,
+              background: accent,
+              borderRadius: "50%",
+              boxShadow: "0 1px 2px #0001",
+            }}
+          />
+        </motion.div>
         <div
           style={{
             position: "absolute",
-            left: 86,
-            top: 11,
-            width: 22,
-            height: 22,
-            border: "4px solid white",
-            borderRadius: "50%",
-            background: accent,
-            boxShadow: "0 1px 5px #0003",
-          }}
-        />
-      </motion.div>
-      <div
-        style={{
-          position: "absolute",
-          textAlign: "center",
-          color: "#86868e",
-          fontSize: 12,
-          fontWeight: 550,
-        }}
-      >
-        <strong
-          style={{
-            display: "block",
-            fontSize: 42,
-            letterSpacing: "-2px",
-            color: "#1e1f23",
-            lineHeight: 1.05,
-            fontVariantNumeric: "tabular-nums",
+            textAlign: "center",
+            fontWeight: 580,
+            fontSize: 11,
+            color: accent,
           }}
         >
-          {String(minutes).padStart(2, "0")}
-        </strong>
-        minutes
+          <motion.strong
+            style={{
+              display: "block",
+              fontVariantNumeric: "tabular-nums",
+              fontWeight: 660,
+              fontSize: 36,
+              letterSpacing: "-1.8px",
+              lineHeight: 1.06,
+              color: "#16171c",
+            }}
+          >
+            {number}
+          </motion.strong>
+          minutes
+        </div>
+      </div>
+      <div
+        style={{
+          display: "flex",
+          background: "#f4f4f7",
+          padding: 2,
+          borderRadius: 15,
+        }}
+      >
+        {[5, 15, 30, 45].map((minute) => (
+          <button
+            key={minute}
+            type="button"
+            onClick={() => select(minute)}
+            aria-pressed={value === minute}
+            aria-label={minute + " minutes"}
+            style={{
+              width: 40,
+              height: 24,
+              border: 0,
+              cursor: "pointer",
+              fontFamily: "inherit",
+              fontSize: 11.5,
+              fontWeight: 600,
+              borderRadius: 13,
+              background: minute === value ? "#fff" : "transparent",
+              color: minute === value ? accent : "#727380",
+              boxShadow: minute === value ? "0 1px 4px #0001" : "none",
+            }}
+          >
+            {minute}
+          </button>
+        ))}
       </div>
     </div>
   );

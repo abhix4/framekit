@@ -1,5 +1,11 @@
 "use client";
-import { useState, useEffect, type CSSProperties } from "react";
+import {
+  useRef,
+  useState,
+  useEffect,
+  type CSSProperties,
+  type PointerEvent,
+} from "react";
 import {
   motion,
   useReducedMotion,
@@ -8,7 +14,6 @@ import {
   animate,
 } from "motion/react";
 import { UsersRound, Minus, Plus } from "lucide-react";
-
 export const info = {
   hint: "Change the count",
   description: "Each digit rolls independently through carries and reversals.",
@@ -16,7 +21,6 @@ export const info = {
   category: "Data",
   ease: [0.25, 0.96, 0.35, 1.08] as [number, number, number, number],
 };
-
 type Props = {
   demo?: boolean;
   accent?: string;
@@ -24,7 +28,6 @@ type Props = {
   active?: boolean;
   ease?: [number, number, number, number];
 };
-
 const button: CSSProperties = {
   border: 0,
   padding: 0,
@@ -42,7 +45,6 @@ export default function RollingNumbers({
 }: Props = {}) {
   const reduced = useReducedMotion();
   const duration = active && !reduced ? 0.44 / speed : 0;
-
   const [count, setCount] = useState(1298);
   useEffect(() => {
     if (!demo || !active || reduced) return;
@@ -56,6 +58,33 @@ export default function RollingNumbers({
       window.clearTimeout(start);
     };
   }, [active, demo, reduced, speed]);
+  const repeat = useRef(0);
+  const repeated = useRef(false);
+  const stop = () => window.clearTimeout(repeat.current);
+  useEffect(() => {
+    if (!active) stop();
+    return stop;
+  }, [active]);
+  function adjust(step: number) {
+    setCount((v) => Math.max(0, Math.min(9999, v + step)));
+  }
+  function hold(e: PointerEvent<HTMLButtonElement>, step: number) {
+    if (!e.isPrimary || e.button !== 0 || !e.isTrusted) return;
+    stop();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    repeated.current = false;
+    let ticks = 0;
+    const advance = () => {
+      repeated.current = true;
+      adjust(step);
+      ticks++;
+      repeat.current = window.setTimeout(
+        advance,
+        Math.max(80, 190 - 9 * ticks),
+      );
+    };
+    repeat.current = window.setTimeout(advance, 420);
+  }
   const control = {
     ...button,
     display: "grid",
@@ -76,6 +105,7 @@ export default function RollingNumbers({
         boxShadow: "0 16px 25px -15px #0004",
       }}
     >
+      {" "}
       <div
         style={{
           display: "flex",
@@ -86,8 +116,9 @@ export default function RollingNumbers({
           color: accent,
         }}
       >
-        <UsersRound size={14} /> Followers
-      </div>
+        {" "}
+        <UsersRound size={14} /> Followers{" "}
+      </div>{" "}
       <div
         style={{
           display: "flex",
@@ -96,14 +127,23 @@ export default function RollingNumbers({
           marginTop: 12,
         }}
       >
-        <button
+        {" "}
+        <motion.button
+          type="button"
           aria-label="Decrease"
-          onClick={() => setCount((v) => Math.max(0, v - 1))}
+          whileTap={{ scale: reduced ? 1 : 0.9 }}
+          onPointerDown={(e) => hold(e, -1)}
+          onLostPointerCapture={stop}
+          onClick={(e) => {
+            if (!e.detail || !repeated.current) adjust(-1);
+            repeated.current = false;
+          }}
           disabled={count === 0}
           style={control}
         >
-          <Minus size={16} />
-        </button>
+          {" "}
+          <Minus size={16} />{" "}
+        </motion.button>{" "}
         <output
           aria-label={String(count)}
           style={{
@@ -117,6 +157,7 @@ export default function RollingNumbers({
             letterSpacing: "-1px",
           }}
         >
+          {" "}
           {String(count)
             .padStart(4, "0")
             .split("")
@@ -127,30 +168,42 @@ export default function RollingNumbers({
                   width: 28,
                   borderRadius: 6,
                   overflow: "hidden",
-                  background: "#303133",
+                  maskImage:
+                    "linear-gradient(transparent,#000 17%,#000 83%,transparent)",
+                  background:
+                    "linear-gradient(#292a2e,#36373b 45%,#303134 53%,#28292c)",
+                  boxShadow: "inset 0 1px 0 #ffffff12",
                 }}
               >
+                {" "}
                 <Reel
                   digit={Number(n)}
                   duration={duration * (1 + 0.04 * i)}
                   ease={ease}
-                />
+                />{" "}
               </span>
-            ))}
-        </output>
-        <button
+            ))}{" "}
+        </output>{" "}
+        <motion.button
+          type="button"
           aria-label="Increase"
-          onClick={() => setCount((v) => Math.min(9999, v + 1))}
+          whileTap={{ scale: reduced ? 1 : 0.9 }}
+          onPointerDown={(e) => hold(e, 1)}
+          onLostPointerCapture={stop}
+          onClick={(e) => {
+            if (!e.detail || !repeated.current) adjust(1);
+            repeated.current = false;
+          }}
           disabled={count === 9999}
           style={{ ...control, background: accent, color: "#1c200d" }}
         >
-          <Plus size={16} />
-        </button>
-      </div>
+          {" "}
+          <Plus size={16} />{" "}
+        </motion.button>{" "}
+      </div>{" "}
     </div>
   );
 }
-
 function Reel({
   digit,
   duration,
@@ -161,8 +214,8 @@ function Reel({
   ease: NonNullable<Props["ease"]>;
 }) {
   const value = useMotionValue(digit);
-  // Route a carry from 9 to 0 through the next slot. A repeated 0 hides the seam.
-  const y = useTransform(value, (n) => -49 * (((n % 10) + 10) % 10));
+  /* Route a carry from 9 to 0 through the next slot. A repeated 0 hides the seam.*/ const y =
+    useTransform(value, (n) => -49 * (((n % 10) + 10) % 10));
   useEffect(() => {
     const cycle = Math.round((value.get() - digit) / 10);
     const animation = animate(value, cycle * 10 + digit, { duration, ease });
@@ -170,15 +223,17 @@ function Reel({
   }, [digit, duration, ease, value]);
   return (
     <motion.span style={{ display: "block", y }}>
+      {" "}
       {Array.from({ length: 11 }, (_, i) => (
         <span
           aria-hidden="true"
           key={i}
           style={{ display: "grid", placeItems: "center", height: 49 }}
         >
-          {i % 10}
+          {" "}
+          {i % 10}{" "}
         </span>
-      ))}
+      ))}{" "}
     </motion.span>
   );
 }

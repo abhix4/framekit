@@ -1,8 +1,7 @@
 "use client";
-import { useState, useEffect, type CSSProperties } from "react";
+import { useRef, useState, useEffect, type CSSProperties } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { ChevronDown, ChevronUp } from "lucide-react";
-
 export const info = {
   hint: "Pick a reaction",
   description: "Choose an emoji or expand the tray to see more reactions.",
@@ -10,7 +9,6 @@ export const info = {
   category: "Inputs",
   ease: [0.22, 1, 0.36, 1] as [number, number, number, number],
 };
-
 type Props = {
   demo?: boolean;
   accent?: string;
@@ -18,7 +16,6 @@ type Props = {
   active?: boolean;
   ease?: [number, number, number, number];
 };
-
 const button: CSSProperties = {
   border: 0,
   padding: 0,
@@ -37,7 +34,6 @@ export default function EmojiPicker({
   const reduced = useReducedMotion();
   const duration = active && !reduced ? 0.44 / speed : 0;
   const transition = { duration, ease };
-
   const [emoji, setEmoji] = useState(2);
   const [expanded, expand] = useState(false);
   useEffect(() => {
@@ -53,14 +49,20 @@ export default function EmojiPicker({
       window.clearTimeout(start);
     };
   }, [active, demo, reduced, speed]);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const tray = useRef<HTMLDivElement>(null);
   const reactions = Array.from("😍😂🔥🥳😎🤩😮🥹🤗👋💫🎉💯🤔😅👀🌟🤯");
   return (
     <div
       style={{ width: 261, color: "#161619", display: "grid", gap: 10 }}
       onKeyDown={(e) => {
-        if (e.key === "Escape") expand(false);
+        if (e.key === "Escape") {
+          expand(false);
+          toggle.current?.focus();
+        }
       }}
     >
+      {" "}
       <div
         style={{
           display: "flex",
@@ -75,8 +77,10 @@ export default function EmojiPicker({
           fontSize: 13,
         }}
       >
-        What a day!
+        {" "}
+        What a day!{" "}
         <AnimatePresence mode="popLayout" initial={false}>
+          {" "}
           <motion.span
             key={emoji}
             aria-live="polite"
@@ -86,11 +90,13 @@ export default function EmojiPicker({
             exit={{ scale: 0 }}
             transition={{ duration, ease }}
           >
-            {reactions[emoji]}
-          </motion.span>
-        </AnimatePresence>
-      </div>
+            {" "}
+            {reactions[emoji]}{" "}
+          </motion.span>{" "}
+        </AnimatePresence>{" "}
+      </div>{" "}
       <motion.div
+        ref={tray}
         style={{
           background: "#fff",
           border: "1px solid #00000009",
@@ -108,13 +114,33 @@ export default function EmojiPicker({
         animate={{ height: expanded ? 124 : 53 }}
         transition={transition}
       >
+        {" "}
         {reactions.slice(0, expanded ? 18 : 6).map((item, i) => (
           <motion.button
+            type="button"
             key={item}
+            initial={i >= 6 ? { opacity: 0, y: 7, scale: 0.7 } : false}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            onKeyDown={(e) => {
+              const moves: Record<string, number> = {
+                ArrowLeft: -1,
+                ArrowRight: 1,
+                ArrowUp: -6,
+                ArrowDown: 6,
+              };
+              if (!(e.key in moves)) return;
+              e.preventDefault();
+              const next = Math.max(0, Math.min(17, i + moves[e.key]));
+              if (next >= 6) expand(true);
+              const move = () =>
+                tray.current?.querySelectorAll("button")[next]?.focus();
+              requestAnimationFrame(move);
+            }}
             aria-pressed={i === emoji}
             onClick={() => {
               setEmoji(i);
               expand(false);
+              if (i >= 6) toggle.current?.focus();
             }}
             style={{
               ...button,
@@ -124,14 +150,25 @@ export default function EmojiPicker({
               borderRadius: 15,
               background: i === emoji ? "#eeedf2" : "transparent",
             }}
-            whileHover={{ scale: 1.18, y: -3 }}
+            whileHover={{ scale: 1.24, y: -3 }}
+            whileFocus={{ scale: 1.18, y: -2 }}
             whileTap={{ scale: 0.87 }}
-            transition={{ duration: duration * 0.42 }}
+            transition={{
+              duration: duration * 0.55,
+              ease,
+              opacity: {
+                duration: duration * 0.35,
+                delay: duration * 0.025 * (i % 6),
+              },
+            }}
           >
-            {item}
+            {" "}
+            {item}{" "}
           </motion.button>
-        ))}
+        ))}{" "}
         <button
+          ref={toggle}
+          type="button"
           aria-label={expanded ? "Fewer reactions" : "More reactions"}
           aria-expanded={expanded}
           onClick={() => expand((v) => !v)}
@@ -148,9 +185,10 @@ export default function EmojiPicker({
             placeItems: "center",
           }}
         >
-          {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-        </button>
-      </motion.div>
+          {" "}
+          {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}{" "}
+        </button>{" "}
+      </motion.div>{" "}
     </div>
   );
 }

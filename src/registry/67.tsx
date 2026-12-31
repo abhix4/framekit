@@ -1,7 +1,6 @@
 "use client";
 import { useState, useEffect, type CSSProperties } from "react";
-import { useReducedMotion } from "motion/react";
-
+import { motion, useReducedMotion } from "motion/react";
 export const info = {
   hint: "Choose a day",
   description:
@@ -10,7 +9,6 @@ export const info = {
   category: "Data",
   ease: [0.22, 1, 0.36, 1] as [number, number, number, number],
 };
-
 type Props = {
   demo?: boolean;
   accent?: string;
@@ -18,7 +16,6 @@ type Props = {
   active?: boolean;
   ease?: [number, number, number, number];
 };
-
 const counts = Array.from({ length: 112 }, (_, i) =>
   Math.floor(20 * Math.pow(Math.abs(Math.sin(231 + i * i * 2.3)), 3.7)),
 );
@@ -39,7 +36,6 @@ export default function Heatmap({
 }: Props = {}) {
   const reduced = useReducedMotion();
   const duration = active && !reduced ? 0.44 / speed : 0;
-
   const [day, setDay] = useState(89);
   useEffect(() => {
     if (!demo || !active || reduced) return;
@@ -53,6 +49,7 @@ export default function Heatmap({
       window.clearTimeout(start);
     };
   }, [active, demo, reduced, speed]);
+  const [tracking, track] = useState(false);
   const selected = new Date(2025, 3, 6 + day);
   return (
     <div
@@ -68,6 +65,7 @@ export default function Heatmap({
         fontSize: 11,
       }}
     >
+      {" "}
       <div
         style={{
           display: "flex",
@@ -76,34 +74,73 @@ export default function Heatmap({
           marginBottom: 13,
         }}
       >
+        {" "}
         <div>
-          <b
+          {" "}
+          <motion.b
+            key={day}
+            initial={{ opacity: 0.4, y: 3 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: duration * 0.28, ease }}
             style={{
+              display: "inline-block",
               fontSize: 18,
               letterSpacing: "-.5px",
               fontVariantNumeric: "tabular-nums",
             }}
           >
-            {counts[day]}
-          </b>{" "}
-          commits
-        </div>
+            {" "}
+            {counts[day]}{" "}
+          </motion.b>{" "}
+          commits{" "}
+        </div>{" "}
         <span style={{ color: "#737378" }}>
+          {" "}
           {selected.toLocaleDateString("en-US", {
             month: "short",
             weekday: "short",
             day: "numeric",
-          })}
-        </span>
-      </div>
+          })}{" "}
+        </span>{" "}
+      </div>{" "}
       <div
+        onPointerDown={(e) => {
+          if (!e.isPrimary || e.button !== 0) return;
+          const box = e.currentTarget.getBoundingClientRect();
+          const col = Math.floor((16 * (e.clientX - box.left)) / box.width),
+            row = Math.floor((7 * (e.clientY - box.top)) / box.height);
+          setDay(Math.min(111, Math.max(0, col * 7 + row)));
+          e.currentTarget.setPointerCapture(e.pointerId);
+          track(true);
+        }}
+        onPointerMove={(e) => {
+          if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          const row = Math.max(
+            0,
+            Math.min(6, Math.floor((7 * (e.clientY - rect.top)) / rect.height)),
+          );
+          const col = Math.max(
+            0,
+            Math.min(
+              15,
+              Math.floor((16 * (e.clientX - rect.left)) / rect.width),
+            ),
+          );
+          setDay(col * 7 + row);
+        }}
+        onLostPointerCapture={() => track(false)}
         style={{
           display: "grid",
+          touchAction: "none",
+          userSelect: "none",
+          cursor: tracking ? "grabbing" : "crosshair",
           gridTemplateRows: "repeat(7,11px)",
           gridAutoFlow: "column",
           gap: 3,
         }}
       >
+        {" "}
         {counts.map((v, i) => (
           <button
             key={i}
@@ -112,7 +149,13 @@ export default function Heatmap({
               width: 11,
               height: 11,
               borderRadius: 2,
-              transform: day === i ? "scale(1.12)" : "scale(1)",
+              transform:
+                day === i
+                  ? tracking
+                    ? "scale(1.38)"
+                    : "scale(1.12)"
+                  : "scale(1)",
+              zIndex: day === i ? 2 : 0,
               transition:
                 "transform " +
                 duration +
@@ -149,8 +192,8 @@ export default function Heatmap({
               }
             }}
           />
-        ))}
-      </div>
+        ))}{" "}
+      </div>{" "}
       <div
         style={{
           display: "flex",
@@ -162,7 +205,8 @@ export default function Heatmap({
           marginTop: 12,
         }}
       >
-        Less
+        {" "}
+        Less{" "}
         {[0, 25, 50, 75, 100].map((v) => (
           <div
             key={v}
@@ -174,9 +218,9 @@ export default function Heatmap({
                 "color-mix(in srgb," + accent + " " + v + "%,#eef1f1)",
             }}
           />
-        ))}
-        More
-      </div>
+        ))}{" "}
+        More{" "}
+      </div>{" "}
     </div>
   );
 }

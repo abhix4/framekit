@@ -2,7 +2,6 @@
 import { useState, useEffect } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { CalendarDays } from "lucide-react";
-
 export const info = {
   hint: "Scrub through June",
   description: "A sliding highlight tracks the chosen date across a week.",
@@ -10,7 +9,6 @@ export const info = {
   category: "Inputs",
   ease: [0.2, 0.9, 0.34, 1.02] as [number, number, number, number],
 };
-
 type Props = {
   demo?: boolean;
   accent?: string;
@@ -18,7 +16,6 @@ type Props = {
   active?: boolean;
   ease?: [number, number, number, number];
 };
-
 export default function DateScrubber({
   demo = false,
   accent = info.accent,
@@ -28,7 +25,6 @@ export default function DateScrubber({
 }: Props = {}) {
   const reduced = useReducedMotion();
   const duration = active && !reduced ? 0.44 / speed : 0;
-
   const [day, pick] = useState(3);
   useEffect(() => {
     if (!demo || !active || reduced) return;
@@ -42,6 +38,8 @@ export default function DateScrubber({
       window.clearTimeout(start);
     };
   }, [active, demo, reduced, speed]);
+  const [focused, focus] = useState(false);
+  const [held, hold] = useState(false);
   const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   return (
     <div
@@ -56,6 +54,7 @@ export default function DateScrubber({
         color: "#262529",
       }}
     >
+      {" "}
       <div
         style={{
           display: "flex",
@@ -67,8 +66,9 @@ export default function DateScrubber({
           letterSpacing: "-.5px",
         }}
       >
-        June 2026 <CalendarDays size={16} color={accent} />
-      </div>
+        {" "}
+        June 2026 <CalendarDays size={16} color={accent} />{" "}
+      </div>{" "}
       <div
         style={{
           display: "flex",
@@ -76,8 +76,12 @@ export default function DateScrubber({
           height: 57,
           marginTop: 15,
           userSelect: "none",
+          borderRadius: 16,
+          outline: focused ? "2px solid " + accent : undefined,
+          outlineOffset: 3,
         }}
       >
+        {" "}
         <motion.div
           style={{
             position: "absolute",
@@ -88,15 +92,19 @@ export default function DateScrubber({
             background: accent,
           }}
           initial={false}
-          animate={{ x: day * 100 + "%" }}
-          transition={{ duration: duration * 0.75, ease }}
-        />
+          animate={{
+            x: day * 100 + "%",
+            scaleY: held ? 1.08 : 1,
+            scaleX: held ? 0.96 : 1,
+          }}
+          transition={{ duration: duration * (held ? 0.22 : 0.75), ease }}
+        />{" "}
         {weekdays.map((label, i) => (
           <motion.div
             key={label}
             initial={false}
             animate={{ color: day === i ? "#ffffff" : "#36363a" }}
-            transition={{ duration: duration * 0.45 }}
+            transition={{ duration: duration * (held ? 0.18 : 0.4) }}
             style={{
               display: "flex",
               alignItems: "center",
@@ -108,16 +116,24 @@ export default function DateScrubber({
               fontWeight: 550,
             }}
           >
-            <span style={{ fontSize: 10, opacity: 0.8 }}>{label}</span>
+            {" "}
+            <span style={{ fontSize: 10, opacity: 0.8 }}>{label}</span>{" "}
             <span style={{ fontSize: 15, fontVariantNumeric: "tabular-nums" }}>
-              {8 + i}
-            </span>
+              {" "}
+              {8 + i}{" "}
+            </span>{" "}
           </motion.div>
-        ))}
+        ))}{" "}
         <input
           aria-label="Date"
           aria-valuetext={weekdays[day] + ", June " + (8 + day)}
           type="range"
+          onFocus={(e) => focus(e.currentTarget.matches(":focus-visible"))}
+          onBlur={() => focus(false)}
+          onPointerDown={() => hold(true)}
+          onPointerUp={() => hold(false)}
+          onPointerCancel={() => hold(false)}
+          onLostPointerCapture={() => hold(false)}
           min={0}
           max={6}
           value={day}
@@ -126,14 +142,18 @@ export default function DateScrubber({
             opacity: 0,
             width: "100%",
             height: "100%",
-            cursor: "grab",
+            cursor: held ? "grabbing" : "grab",
             margin: 0,
             position: "absolute",
             inset: 0,
           }}
-        />
-      </div>
-      <div
+        />{" "}
+      </div>{" "}
+      <motion.div
+        key={day}
+        initial={{ opacity: 0.2, y: 4, filter: "blur(2px)" }}
+        animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+        transition={{ duration: duration * (held ? 0.3 : 0.66), ease }}
         style={{
           display: "flex",
           alignItems: "center",
@@ -143,9 +163,10 @@ export default function DateScrubber({
           margin: "16px 5px 2px",
         }}
       >
+        {" "}
         <div
           style={{ width: 6, height: 6, borderRadius: 4, background: accent }}
-        />
+        />{" "}
         {
           [
             "Run club",
@@ -156,8 +177,9 @@ export default function DateScrubber({
             "Market",
             "Cycling",
           ][day]
-        }
+        }{" "}
         <span style={{ marginLeft: "auto", fontSize: 11, color: "#89888d" }}>
+          {" "}
           {
             [
               "6:30 am",
@@ -168,9 +190,9 @@ export default function DateScrubber({
               "9:00 am",
               "7:15 am",
             ][day]
-          }
-        </span>
-      </div>
+          }{" "}
+        </span>{" "}
+      </motion.div>{" "}
     </div>
   );
 }

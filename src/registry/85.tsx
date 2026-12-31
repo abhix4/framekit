@@ -1,7 +1,12 @@
 "use client";
 import { useState, useEffect, type PointerEvent } from "react";
-import { motion, useReducedMotion } from "motion/react";
-
+import {
+  animate,
+  motion,
+  useMotionValue,
+  useTransform,
+  useReducedMotion,
+} from "motion/react";
 export const info = {
   hint: "Drag to choose a hue",
   description:
@@ -10,7 +15,6 @@ export const info = {
   category: "Inputs",
   ease: [0.2, 0.8, 0.2, 1] as [number, number, number, number],
 };
-
 type Props = {
   demo?: boolean;
   accent?: string;
@@ -18,7 +22,6 @@ type Props = {
   active?: boolean;
   ease?: [number, number, number, number];
 };
-
 export default function ColorWheel({
   demo = false,
   accent = info.accent,
@@ -28,7 +31,6 @@ export default function ColorWheel({
 }: Props = {}) {
   const reduced = useReducedMotion();
   const duration = active && !reduced ? 0.44 / speed : 0;
-
   const [custom, choose] = useState<number | null>(null);
   useEffect(() => {
     if (!demo || !active || reduced) return;
@@ -61,7 +63,25 @@ export default function ColorWheel({
             360) %
             360,
         ));
-  const fill = custom === null ? accent : "hsl(" + hue + " 100% 62%)";
+  const angle = useMotionValue(hue);
+  const [grabbing, grab] = useState(false);
+  const displayed = useTransform(
+    angle,
+    (n) => (((Math.round(n) % 360) + 360) % 360) + "°",
+  );
+  const fill = useTransform(angle, (n) => "hsl(" + n + " 100% 62%)");
+  useEffect(() => {
+    const nearest = hue + 360 * Math.round((angle.get() - hue) / 360);
+    if (!duration || grabbing) {
+      angle.jump(nearest);
+      return;
+    }
+    const animation = animate(angle, nearest, {
+      duration: duration * (demo ? 1.35 : 0.32),
+      ease,
+    });
+    return () => animation.stop();
+  }, [angle, hue, grabbing, duration, ease, demo]);
   function sample(e: PointerEvent<HTMLDivElement>) {
     const { left, top, width, height } =
       e.currentTarget.getBoundingClientRect();
@@ -79,7 +99,12 @@ export default function ColorWheel({
       aria-valuemin={0}
       aria-valuemax={359}
       aria-valuenow={hue}
+      onPointerUp={() => grab(false)}
+      onPointerCancel={() => grab(false)}
+      onLostPointerCapture={() => grab(false)}
       onPointerDown={(e) => {
+        if (!e.isPrimary || e.button !== 0) return;
+        grab(true);
         e.currentTarget.setPointerCapture(e.pointerId);
         sample(e);
       }}
@@ -114,6 +139,7 @@ export default function ColorWheel({
         placeItems: "center",
       }}
     >
+      {" "}
       <div
         style={{
           display: "grid",
@@ -125,6 +151,7 @@ export default function ColorWheel({
           boxShadow: "0 0 7px #0002",
         }}
       >
+        {" "}
         <div
           style={{
             textAlign: "center",
@@ -134,28 +161,29 @@ export default function ColorWheel({
             fontVariantNumeric: "tabular-nums",
           }}
         >
-          <div
+          {" "}
+          <motion.div
+            animate={{ scale: grabbing ? 1.13 : 1 }}
+            transition={{ duration: duration * 0.58, ease }}
             style={{
               width: 51,
               height: 51,
               borderRadius: 17,
               margin: "0 auto 7px",
-              background: fill,
+              background: custom === null ? accent : fill,
             }}
-          />
-          {hue}°
-        </div>
-      </div>
-      <motion.div
-        initial={false}
-        animate={{ rotate: hue }}
-        transition={{ duration: demo ? duration : 0, ease }}
-        style={{ position: "absolute", inset: 0 }}
-      >
+          />{" "}
+          <motion.span>{displayed}</motion.span>{" "}
+        </div>{" "}
+      </div>{" "}
+      <motion.div style={{ position: "absolute", inset: 0, rotate: angle }}>
+        {" "}
         <div
           style={{
             width: 27,
             height: 27,
+            transition: "transform " + duration * 0.48 + "s",
+            transform: grabbing ? "scale(1.18)" : "scale(1)",
             borderRadius: "50%",
             border: "4px solid white",
             boxShadow: "0 1px 5px #0004",
@@ -163,8 +191,8 @@ export default function ColorWheel({
             left: 78,
             top: 1.5,
           }}
-        />
-      </motion.div>
+        />{" "}
+      </motion.div>{" "}
     </div>
   );
 }

@@ -2,7 +2,6 @@
 import { useRef, useState, useEffect, type CSSProperties } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowLeft, ArrowRight, RotateCcw } from "lucide-react";
-
 export const info = {
   hint: "Enter a name",
   description:
@@ -11,7 +10,6 @@ export const info = {
   category: "Inputs",
   ease: [0.22, 1, 0.36, 1] as [number, number, number, number],
 };
-
 type Props = {
   demo?: boolean;
   accent?: string;
@@ -19,7 +17,6 @@ type Props = {
   active?: boolean;
   ease?: [number, number, number, number];
 };
-
 const button: CSSProperties = {
   border: 0,
   padding: 0,
@@ -38,15 +35,17 @@ export default function AnimatedForm({
   const reduced = useReducedMotion();
   const duration = active && !reduced ? 0.44 / speed : 0;
   const transition = { duration, ease };
-
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
   const [city, setCity] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [backward, reverse] = useState(false);
   const [error, showError] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!demo || !active || reduced) return;
     const advance = () => {
+      reverse(false);
       setStep((i) => (i + 1) % 3);
       setName("Kai");
       setCity("Lisbon");
@@ -62,10 +61,12 @@ export default function AnimatedForm({
   function next() {
     if (step < 2 && !(step === 0 ? name : city).trim()) {
       showError(true);
+      setAttempt((v) => v + 1);
       field.current?.focus();
       return;
     }
     showError(false);
+    reverse(false);
     if (step === 2) {
       setStep(0);
       setName("");
@@ -76,6 +77,8 @@ export default function AnimatedForm({
   return (
     <form
       style={{
+        position: "relative",
+        overflow: "hidden",
         background: "#fff",
         border: "1px solid #00000009",
         boxShadow:
@@ -90,7 +93,9 @@ export default function AnimatedForm({
         next();
       }}
     >
+      {" "}
       <div style={{ display: "flex", gap: 5, marginBottom: 16 }}>
+        {" "}
         {[0, 1, 2].map((i) => (
           <motion.div
             key={i}
@@ -99,14 +104,15 @@ export default function AnimatedForm({
             transition={transition}
             style={{ height: 4, borderRadius: 2, flex: 1 }}
           />
-        ))}
-      </div>
+        ))}{" "}
+      </div>{" "}
       <motion.div
         key={step}
-        initial={{ x: 12, opacity: 0 }}
-        animate={{ x: 0, opacity: 1 }}
+        initial={{ x: backward ? -16 : 16, opacity: 0, filter: "blur(4px)" }}
+        animate={{ x: 0, opacity: 1, filter: "blur(0px)" }}
         transition={transition}
       >
+        {" "}
         <label
           style={{
             display: "block",
@@ -115,11 +121,12 @@ export default function AnimatedForm({
             letterSpacing: "-.4px",
           }}
         >
+          {" "}
           {step === 2
             ? "All set"
             : step === 0
               ? "What’s your name?"
-              : "Where do you live?"}
+              : "Where do you live?"}{" "}
           {step !== 2 && (
             <input
               ref={field}
@@ -144,8 +151,8 @@ export default function AnimatedForm({
                 color: "#252427",
               }}
             />
-          )}
-        </label>
+          )}{" "}
+        </label>{" "}
         {step === 2 && (
           <div
             style={{
@@ -157,21 +164,58 @@ export default function AnimatedForm({
               height: 34,
             }}
           >
+            {" "}
             Hello {name} from {city}!
+            {!reduced &&
+              Array.from({ length: 13 }, (_, i) => (
+                <motion.div
+                  key={i}
+                  aria-hidden="true"
+                  initial={{ opacity: 1, x: 0, y: 0, rotate: 0 }}
+                  animate={{
+                    opacity: [1, 1, 0],
+                    x: 95 * Math.sin(1.27 * i),
+                    y: [0, -18 - Math.abs(Math.sin(i)) * 34, 65],
+                    rotate: (i % 2 ? -1 : 1) * (140 + 25 * i),
+                  }}
+                  transition={{
+                    duration: duration * (1.5 + 0.28 * Math.cos(i)),
+                    delay: duration * 0.025 * i,
+                  }}
+                  style={{
+                    position: "absolute",
+                    top: "42%",
+                    left: "50%",
+                    width: 4,
+                    height: 7,
+                    borderRadius: 2,
+                    background: [accent, "#f3954f", "#76ce98", "#efaac8"][
+                      i % 4
+                    ],
+                    pointerEvents: "none",
+                  }}
+                />
+              ))}{" "}
           </div>
-        )}
+        )}{" "}
         {error && (
-          <div
+          <motion.div
+            key={attempt}
+            initial={{ opacity: 0 }}
+            animate={{ x: [0, -5, 4, -3, 2, 0], opacity: 1 }}
+            transition={{ duration: duration * 0.72 }}
             role="alert"
             style={{ color: "#c63730", fontSize: 11, marginTop: 5 }}
           >
+            {" "}
             Please fill out this field.
-          </div>
-        )}
-      </motion.div>
+          </motion.div>
+        )}{" "}
+      </motion.div>{" "}
       <div
         style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 13 }}
       >
+        {" "}
         {step === 1 && (
           <button
             type="button"
@@ -186,13 +230,15 @@ export default function AnimatedForm({
               background: "#eff0f4",
             }}
             onClick={() => {
+              reverse(true);
               setStep(0);
               showError(false);
             }}
           >
-            <ArrowLeft size={16} />
+            {" "}
+            <ArrowLeft size={16} />{" "}
           </button>
-        )}
+        )}{" "}
         <button
           type="submit"
           style={{
@@ -210,10 +256,11 @@ export default function AnimatedForm({
             fontSize: 12,
           }}
         >
-          {["Continue", "Finish", "Start over"][step]}
-          {step === 2 ? <RotateCcw size={14} /> : <ArrowRight size={14} />}
-        </button>
-      </div>
+          {" "}
+          {["Continue", "Finish", "Start over"][step]}{" "}
+          {step === 2 ? <RotateCcw size={14} /> : <ArrowRight size={14} />}{" "}
+        </button>{" "}
+      </div>{" "}
     </form>
   );
 }

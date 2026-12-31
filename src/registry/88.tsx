@@ -2,7 +2,6 @@
 import { useRef, useState, useEffect } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { GripVertical } from "lucide-react";
-
 export const info = {
   hint: "Drag either handle",
   description:
@@ -11,7 +10,6 @@ export const info = {
   category: "Inputs",
   ease: [0.22, 1, 0.36, 1] as [number, number, number, number],
 };
-
 type Props = {
   demo?: boolean;
   accent?: string;
@@ -19,7 +17,6 @@ type Props = {
   active?: boolean;
   ease?: [number, number, number, number];
 };
-
 export default function RangeSelector({
   demo = false,
   accent = info.accent,
@@ -29,10 +26,11 @@ export default function RangeSelector({
 }: Props = {}) {
   const reduced = useReducedMotion();
   const duration = active && !reduced ? 0.44 / speed : 0;
-
   const [range, update] = useState([120, 370]);
   const host = useRef<HTMLDivElement>(null);
   const drag = useRef<number | null>(null);
+  const baseline = useRef(range);
+  const [tracking, setTracking] = useState<number | null>(null);
   useEffect(() => {
     if (!demo || !active || reduced) return;
     const advance = () => {
@@ -73,6 +71,7 @@ export default function RangeSelector({
         userSelect: "none",
       }}
     >
+      {" "}
       <div
         style={{
           display: "flex",
@@ -81,7 +80,8 @@ export default function RangeSelector({
           fontWeight: 530,
         }}
       >
-        Nightly rate
+        {" "}
+        Nightly rate{" "}
         <b
           style={{
             fontSize: 16,
@@ -89,9 +89,10 @@ export default function RangeSelector({
             fontVariantNumeric: "tabular-nums",
           }}
         >
-          {"$" + range[0] + " – $" + range[1]}
-        </b>
-      </div>
+          {" "}
+          {"$" + range[0] + " – $" + range[1]}{" "}
+        </b>{" "}
+      </div>{" "}
       <div
         ref={host}
         style={{
@@ -102,10 +103,18 @@ export default function RangeSelector({
           touchAction: "none",
           cursor: "ew-resize",
         }}
+        onPointerCancel={() => {
+          update(baseline.current);
+          drag.current = null;
+          setTracking(null);
+        }}
         onPointerDown={(e) => {
+          if (!e.isPrimary || e.button !== 0) return;
+          baseline.current = range;
           e.currentTarget.setPointerCapture(e.pointerId);
           const n = position(e.clientX);
           drag.current = n < (range[0] + range[1]) / 2 ? 0 : 1;
+          setTracking(drag.current);
           adjust(drag.current, n);
         }}
         onPointerMove={(e) => {
@@ -113,8 +122,10 @@ export default function RangeSelector({
         }}
         onLostPointerCapture={() => {
           drag.current = null;
+          setTracking(null);
         }}
       >
+        {" "}
         <div
           style={{
             display: "flex",
@@ -124,6 +135,7 @@ export default function RangeSelector({
             marginBottom: 5,
           }}
         >
+          {" "}
           {Array.from({ length: 40 }, (_, i) => (
             <div
               key={i}
@@ -142,8 +154,8 @@ export default function RangeSelector({
                   Math.sin(i * 0.085) * 24,
               }}
             />
-          ))}
-        </div>
+          ))}{" "}
+        </div>{" "}
         <motion.div
           initial={false}
           animate={{
@@ -158,8 +170,8 @@ export default function RangeSelector({
             borderRadius: 6,
             background: accent,
           }}
-        />
-        <div style={{ height: 4, borderRadius: 6, background: "#e8e9ec" }} />
+        />{" "}
+        <div style={{ height: 4, borderRadius: 6, background: "#e8e9ec" }} />{" "}
         {range.map((n, i) => (
           <motion.div
             key={i}
@@ -184,11 +196,12 @@ export default function RangeSelector({
               }
             }}
             initial={false}
-            animate={{ left: n / 5 + "%" }}
-            transition={move}
+            animate={{ left: n / 5 + "%", scale: tracking === i ? 1.13 : 1 }}
+            transition={{ ...move, scale: { duration: duration * 0.43, ease } }}
             style={{
               position: "absolute",
               bottom: -4,
+              zIndex: tracking === i ? 2 : 1,
               width: 24,
               height: 24,
               background: "white",
@@ -201,10 +214,32 @@ export default function RangeSelector({
               placeItems: "center",
             }}
           >
+            {" "}
             <GripVertical size={13} color={accent} />
+            {tracking === i && (
+              <motion.div
+                initial={{ scale: 0.7, y: 4, opacity: 0 }}
+                animate={{ scale: 1, y: 0, opacity: 1 }}
+                transition={{ duration: duration * 0.36, ease }}
+                style={{
+                  position: "absolute",
+                  bottom: 29,
+                  pointerEvents: "none",
+                  borderRadius: 9,
+                  color: "white",
+                  fontSize: 10,
+                  fontWeight: 600,
+                  padding: "5px 7px",
+                  background: accent,
+                  boxShadow: "0 2px 5px #0001",
+                }}
+              >
+                {"$" + n}
+              </motion.div>
+            )}{" "}
           </motion.div>
-        ))}
-      </div>
+        ))}{" "}
+      </div>{" "}
     </div>
   );
 }

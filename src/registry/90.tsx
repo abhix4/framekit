@@ -2,7 +2,6 @@
 import { useId, useRef, useState, useEffect, type CSSProperties } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { Search, X, MapPin, ArrowUpLeft } from "lucide-react";
-
 export const info = {
   hint: "Type a city",
   description:
@@ -11,7 +10,6 @@ export const info = {
   category: "Inputs",
   ease: [0.22, 1, 0.36, 1] as [number, number, number, number],
 };
-
 type Props = {
   demo?: boolean;
   accent?: string;
@@ -19,7 +17,6 @@ type Props = {
   active?: boolean;
   ease?: [number, number, number, number];
 };
-
 const cities = [
   "Paris",
   "London",
@@ -68,7 +65,6 @@ export default function SearchSuggestions({
   const reduced = useReducedMotion();
   const duration = active && !reduced ? 0.44 / speed : 0;
   const transition = { duration, ease };
-
   const [query, search] = useState("");
   const [index, setIndex] = useState(0);
   const [open, show] = useState(true);
@@ -88,6 +84,20 @@ export default function SearchSuggestions({
       window.clearTimeout(start);
     };
   }, [active, demo, reduced, speed]);
+  const match = query.toLowerCase().trim();
+  function highlight(name: string) {
+    const i = name.toLowerCase().indexOf(match);
+    if (!match || i < 0) return name;
+    return (
+      <span>
+        {name.slice(0, i)}
+        <b style={{ color: accent, fontWeight: 670 }}>
+          {name.slice(i, i + match.length)}
+        </b>
+        {name.slice(i + match.length)}
+      </span>
+    );
+  }
   const options = cities
     .filter((name) => name.toLowerCase().includes(query.toLowerCase().trim()))
     .slice(0, 3);
@@ -112,6 +122,7 @@ export default function SearchSuggestions({
         if (!e.currentTarget.contains(e.relatedTarget)) show(false);
       }}
     >
+      {" "}
       <div
         style={{
           display: "flex",
@@ -123,7 +134,8 @@ export default function SearchSuggestions({
           borderRadius: 12,
         }}
       >
-        <Search size={16} color="#777a83" />
+        {" "}
+        <Search size={16} color="#777a83" />{" "}
         <input
           ref={field}
           role="combobox"
@@ -144,6 +156,16 @@ export default function SearchSuggestions({
             show(true);
           }}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (
+              open &&
+              options.length &&
+              (e.key === "Home" || e.key === "End")
+            ) {
+              setIndex(e.key === "Home" ? 0 : options.length - 1);
+              e.preventDefault();
+              return;
+            }
             if (e.key === "Escape") {
               show(false);
               return;
@@ -173,7 +195,7 @@ export default function SearchSuggestions({
             color: "#1b1d24",
             outlineOffset: 3,
           }}
-        />
+        />{" "}
         {query && (
           <button
             aria-label="Clear search"
@@ -185,10 +207,11 @@ export default function SearchSuggestions({
               field.current?.focus();
             }}
           >
-            <X size={15} />
+            {" "}
+            <X size={15} />{" "}
           </button>
-        )}
-      </div>
+        )}{" "}
+      </div>{" "}
       <motion.div
         role="listbox"
         id={id}
@@ -198,15 +221,25 @@ export default function SearchSuggestions({
         animate={{ height: open ? Math.max(1, options.length) * 38 + 5 : 0 }}
         transition={transition}
       >
+        {" "}
         {open && (
           <div style={{ paddingTop: 5 }}>
+            {" "}
             {options.length === 0 ? (
               <div style={{ fontSize: 12, color: "#777", padding: 10 }}>
-                No matching cities
+                {" "}
+                No matching cities{" "}
               </div>
             ) : (
               options.map((name, i) => (
-                <div
+                <motion.div
+                  initial={{ opacity: 0.35, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: duration * 0.47,
+                    delay: i * duration * 0.06,
+                    ease,
+                  }}
                   role="option"
                   aria-selected={i === index}
                   id={id + i}
@@ -228,21 +261,29 @@ export default function SearchSuggestions({
                       i === index
                         ? "color-mix(in srgb," + accent + " 10%,white)"
                         : "white",
+                    transition: "background-color " + duration * 0.28 + "s",
                   }}
                 >
-                  <MapPin color={i === index ? accent : "#8d9098"} size={16} />
-                  {name}
+                  {" "}
+                  <MapPin
+                    color={i === index ? accent : "#8d9098"}
+                    size={16}
+                  />{" "}
+                  {highlight(name)}{" "}
                   <ArrowUpLeft
                     size={14}
                     color="#97989e"
-                    style={{ marginLeft: "auto" }}
-                  />
-                </div>
+                    style={{
+                      marginLeft: "auto",
+                      opacity: i === index ? 1 : 0.5,
+                    }}
+                  />{" "}
+                </motion.div>
               ))
-            )}
+            )}{" "}
           </div>
-        )}
-      </motion.div>
+        )}{" "}
+      </motion.div>{" "}
     </div>
   );
 }
