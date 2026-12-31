@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useDemoCues } from "../cues";
+import { useState } from "react";
 import { motion } from "motion/react";
 
 export const info = {
@@ -30,18 +31,10 @@ export default function Flip3D({
 }: Props = {}) {
   const [step, setStep] = useState(0);
   const next = () => setStep((x) => x + 1);
-  useEffect(() => {
-    if (!demo || !active) return;
-    let interval = 0;
-    const lead = window.setTimeout(() => {
-      next();
-      interval = window.setInterval(next, 2400 / speed);
-    }, 133 / speed);
-    return () => {
-      window.clearTimeout(lead);
-      window.clearInterval(interval);
-    };
-  }, [active, demo, speed]);
+  useDemoCues(active && demo, speed, 3430, [
+    [180, next],
+    [2200, next],
+  ]);
 
   const flip = step % 2 === 1;
   return (

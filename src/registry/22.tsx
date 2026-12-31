@@ -1,4 +1,5 @@
 "use client";
+import { useDemoCues } from "../cues";
 import { useState, useEffect, useRef } from "react";
 import {
   motion,
@@ -102,24 +103,12 @@ export default function SlidingTabs({
     });
     return () => run.stop();
   }, [current, x, stiffness, damping, mass, speed, reduced]);
-  useEffect(() => {
-    if (!active || !demo) return;
-    const sequence = [
-      [310, () => set(1)],
-      [870, () => set(2)],
-      [1610, () => set(0)],
-    ] as [number, () => void][];
-    const play = () =>
-      sequence.map(([time, run]) => window.setTimeout(run, time / speed));
-    let timers = play();
-    const loop = window.setInterval(() => {
-      timers = play();
-    }, 3650 / speed);
-    return () => {
-      clearInterval(loop);
-      timers.forEach(clearTimeout);
-    };
-  }, [active, demo, speed]);
+  const sequence = [
+    [310, () => set(1)],
+    [870, () => set(2)],
+    [1610, () => set(0)],
+  ] as [number, () => void][];
+  useDemoCues(active && demo, speed, 2640, sequence);
 
   return (
     <div

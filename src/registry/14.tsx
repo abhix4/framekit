@@ -1,5 +1,6 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { gestureAt, useGesturePlayback } from "../trajectory";
+import { useState, useRef } from "react";
 import {
   motion,
   animate,
@@ -97,6 +98,8 @@ export default function PinchToZoom({
   }
   const limit = (v: number, max: number) => Math.max(-max, Math.min(max, v));
   function zoom(n: number, cx = 0, cy = 0) {
+    from.current = null;
+    rewind();
     const target = Math.max(1, Math.min(4, n)),
       ratio = target / factor.get();
     const left = limit(cx - (cx - x.get()) * ratio, (target - 1) * 118.5);
@@ -117,23 +120,44 @@ export default function PinchToZoom({
     if (pointers.current.size) reset();
     else zoom(factor.get());
   }
-  useEffect(() => {
-    if (!active || !demo || reduced) return;
-    const opts = {
-      duration: 4.7 / speed,
-      times: [0, 0.05, 0.17, 0.24, 0.42, 0.54, 0.66, 0.78, 0.89, 1],
-      ease: "easeInOut",
-      repeat: Infinity,
-    } as const;
-    const run = (v: typeof factor, path: number[]) =>
-      animate(v, path, { ...opts, times: [...opts.times] });
-    const clips = [
-      run(factor, [1, 1, 1.8, 2.55, 2.42, 2.42, 1.75, 1.2, 1, 1]),
-      run(x, [0, 0, -6, -12, -20, 47, 24, 5, 0, 0]),
-      run(y, [0, 0, 8, 18, 20, 11, 6, 3, 0, 0]),
-    ];
-    return () => clips.forEach((clip) => clip.stop());
-  }, [active, demo, reduced, x, y, factor, speed]);
+
+  const trace = [
+    [0, 1, 0, 0],
+    [190, 1, 0, 0],
+    [650, 1.67, -5, 7],
+    [1130, 2.55, -12, 18],
+    [1570, 2.42, -15, 19],
+    [1960, 2.42, -20, 20],
+    [2540, 2.42, 47, 11],
+    [3100, 1.75, 24, 6],
+    [3660, 1.2, 5, 3],
+    [4080, 1, 0, 0],
+  ];
+  const from = useRef<number[] | null>(null);
+  const rewind = useGesturePlayback(
+    active && demo && !reduced,
+    speed,
+    4700,
+    (t, dt) => {
+      if (pointers.current.size > 0) return;
+      if (from.current === null) {
+        from.current = [factor.get() - 1, x.get(), y.get()];
+        factor.stop();
+        x.stop();
+        y.stop();
+      } else if (t < dt) from.current = [0, 0, 0];
+      const mix = Math.max(0, 1 - t / 720) ** 2;
+      const z = Math.min(4, gestureAt(trace, t) + from.current[0] * mix);
+      factor.set(z);
+      x.set(
+        limit(gestureAt(trace, t, 2) + from.current[1] * mix, (z - 1) * 118.5),
+      );
+      y.set(
+        limit(gestureAt(trace, t, 3) + from.current[2] * mix, (z - 1) * 86),
+      );
+    },
+  );
+
   return (
     <div
       style={{

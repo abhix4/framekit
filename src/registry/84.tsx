@@ -1,5 +1,6 @@
 "use client";
-import { useRef, useState, useEffect, type CSSProperties } from "react";
+import { useDemoCues } from "../cues";
+import { useRef, useState, type CSSProperties } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 export const info = {
@@ -36,19 +37,14 @@ export default function EmojiPicker({
   const transition = { duration, ease };
   const [emoji, setEmoji] = useState(2);
   const [expanded, expand] = useState(false);
-  useEffect(() => {
-    if (!demo || !active || reduced) return;
-    const advance = () => {
-      expand((v) => !v);
-      setEmoji((i) => (i + 2) % 6);
-    };
-    const start = window.setTimeout(advance, 60);
-    const timer = window.setInterval(advance, 1650 / speed);
-    return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(start);
-    };
-  }, [active, demo, reduced, speed]);
+  const advance = () => {
+    expand((v) => !v);
+    setEmoji((i) => (i + 2) % 6);
+  };
+  useDemoCues(demo && active && !reduced, speed, 2910, [
+    [160, advance],
+    [1950, advance],
+  ]);
   const toggle = useRef<HTMLButtonElement>(null);
   const tray = useRef<HTMLDivElement>(null);
   const reactions = Array.from("😍😂🔥🥳😎🤩😮🥹🤗👋💫🎉💯🤔😅👀🌟🤯");

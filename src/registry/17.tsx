@@ -1,5 +1,6 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { useDemoCues } from "../cues";
+import { useState, useRef } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { Check } from "lucide-react";
 
@@ -55,27 +56,15 @@ export default function DragToSelect({
           : [...old, i]
         : old.filter((x) => x !== i),
     );
-  useEffect(() => {
-    if (!active || !demo || reduced) return;
-    const path = [0, 1, 2, 3, 4, 9, 14, 13, 12, 11, 10, 5];
-    const sequence: [number, () => void][] = path.map((_, i) => [
-      95 + i * 104,
-      () => set(path.slice(0, i + 1)),
-    ]);
-    for (let i = 0; i < path.length; i++)
-      sequence.push([1770 + i * 66, () => set(path.slice(i + 1))]);
-    sequence.push([2920, () => set([6, 7, 8, 11])]);
-    const play = () =>
-      sequence.map(([time, run]) => window.setTimeout(run, time / speed));
-    let timers = play();
-    const loop = window.setInterval(() => {
-      timers = play();
-    }, 3650 / speed);
-    return () => {
-      clearInterval(loop);
-      timers.forEach(clearTimeout);
-    };
-  }, [active, demo, speed, reduced]);
+  const path = [0, 1, 2, 3, 4, 9, 14, 13, 12, 11, 10, 5];
+  const sequence: [number, () => void][] = path.map((_, i) => [
+    95 + i * 104,
+    () => set(path.slice(0, i + 1)),
+  ]);
+  for (let i = 0; i < path.length; i++)
+    sequence.push([1770 + i * 66, () => set(path.slice(i + 1))]);
+  sequence.push([2920, () => set([6, 7, 8, 11])]);
+  useDemoCues(active && demo && !reduced, speed, 3610, sequence);
 
   return (
     <div style={{ ...panel, padding: 13 }}>

@@ -1,5 +1,6 @@
 "use client";
-import { useRef, useState, useEffect, type CSSProperties } from "react";
+import { useDemoCues } from "../cues";
+import { useRef, useState, type CSSProperties } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { Maximize2, X } from "lucide-react";
 
@@ -43,18 +44,13 @@ export default function CardToFullscreen({
   const trigger = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const animation = useRef<Animation | null>(null);
-  useEffect(() => {
-    if (!demo || !active || reduced) return;
-    const advance = () => {
-      setShow((v) => !v);
-    };
-    const start = window.setTimeout(advance, 60);
-    const timer = window.setInterval(advance, 1650 / speed);
-    return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(start);
-    };
-  }, [active, demo, reduced, speed]);
+  const advance = () => {
+    setShow((v) => !v);
+  };
+  useDemoCues(demo && active && !reduced, speed, 3310, [
+    [165, advance],
+    [2170, advance],
+  ]);
   function expand(open: boolean) {
     const modal = dialog.current;
     if (!modal || !trigger.current) return;

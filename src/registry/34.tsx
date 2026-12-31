@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useDemoCues } from "../cues";
+import { useState } from "react";
 import { motion } from "motion/react";
 
 export const info = {
@@ -38,30 +39,18 @@ export default function AnimatedCheckbox({
   } as const;
 
   const [checked, set] = useState([true, false, false]);
-  useEffect(() => {
-    if (!active || !demo) return;
-    const sequence = [
-      [250, () => set([true, true, false])],
-      [940, () => set([true, true, true])],
-      [1820, () => set([true, false, true])],
-      [
-        2800,
-        () => {
-          set([true, false, false]);
-        },
-      ],
-    ] as [number, () => void][];
-    const play = () =>
-      sequence.map(([time, run]) => window.setTimeout(run, time / speed));
-    let timers = play();
-    const loop = window.setInterval(() => {
-      timers = play();
-    }, 3650 / speed);
-    return () => {
-      clearInterval(loop);
-      timers.forEach(clearTimeout);
-    };
-  }, [active, demo, speed]);
+  const sequence = [
+    [250, () => set([true, true, false])],
+    [940, () => set([true, true, true])],
+    [1820, () => set([true, false, true])],
+    [
+      2800,
+      () => {
+        set([true, false, false]);
+      },
+    ],
+  ] as [number, () => void][];
+  useDemoCues(active && demo, speed, 3690, sequence);
 
   return (
     <div style={{ ...panel, padding: "10px 18px", width: 224 }}>

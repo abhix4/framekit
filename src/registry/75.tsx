@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect, type CSSProperties } from "react";
+import { useDemoCues } from "../cues";
+import { useState, type CSSProperties } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { MapPin, ZoomOut, ZoomIn } from "lucide-react";
 
@@ -38,18 +39,13 @@ export default function ZoomTransition({
   const duration = active && !reduced ? 0.44 / speed : 0;
 
   const [zoomed, zoom] = useState(false);
-  useEffect(() => {
-    if (!demo || !active || reduced) return;
-    const advance = () => {
-      zoom((v) => !v);
-    };
-    const start = window.setTimeout(advance, 60);
-    const timer = window.setInterval(advance, 1650 / speed);
-    return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(start);
-    };
-  }, [active, demo, reduced, speed]);
+  const advance = () => {
+    zoom((v) => !v);
+  };
+  useDemoCues(demo && active && !reduced, speed, 3420, [
+    [180, advance],
+    [2210, advance],
+  ]);
   return (
     <button
       onClick={() => zoom((v) => !v)}

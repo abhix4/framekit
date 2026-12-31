@@ -28,6 +28,7 @@ export const info = {
 };
 
 type Props = {
+  showcase?: boolean;
   demo?: boolean;
   accent?: string;
   speed?: number;
@@ -52,27 +53,46 @@ const rings = [
 ];
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 
-// A single clock drives the stroke, its moving cap, and the readout. These
-// parameters are in seconds at 1×, derived from shot 2209's 60 source frames.
-function Ring({
-  index,
-  goal,
-  clock,
-  color,
-  inspect,
-  duration,
-  ease,
-}: {
-  index: number;
-  goal: number;
-  clock: MotionValue<number>;
-  color: string;
-  inspect: number | null;
-  duration: number;
-  ease: NonNullable<Props["ease"]>;
-}) {
-  const { r, mark } = rings[index],
-    id = useId();
+// Fits to the visible outer, middle and inner cap positions in shot 2209.
+// Give each one its own initial delay, acceleration and final tail.
+const fitted = [
+  [0.2732, 0.1097, 0.0232, 0.9534, 0.9562, 0.0245],
+  [0.2995, 0.109, 0.0486, 0.8481, 0.845, 0.0374],
+  [0.3053, 0.0875, 0.0612, 0.8949, 0.9784, 0.0196],
+];
+const activity: [number, number, number] = [
+  70.5 / 360,
+  21.4 / 360,
+  166.1 / 360,
+];
+const measures = [
+  { label: "Move", unit: "kcal", limit: 700, ink: "#da143e" },
+  { label: "Exercise", unit: "min", limit: 60, ink: "#34810c" },
+  { label: "Stand", unit: "hr", limit: 12, ink: "#00849f" },
+];
+const histograms = [
+  [
+    2, 0, 0, 1, 0, 0, 0, 0, 0, 2, 1, 0, 1, 0, 0, 1, 0, 1, 1, 6, 2, 0, 0, 0, 0,
+    1, 0, 1, 0, 0, 2, 8, 5, 0, 0, 3, 1, 0, 2, 1, 0, 0, 0, 3, 0, 1, 0, 0,
+  ],
+  [
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 1, 6, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  ],
+  [
+    2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 0, 0, 0, 0, 0, 0, 0,
+  ],
+].map((values) =>
+  values.map((n, i) => (n ? "M" + (2 + i * 5.6) + " -2v-" + n : "")).join(""),
+);
+function useBand(
+  index: number,
+  goal: number,
+  clock: MotionValue<number>,
+  duration: number,
+  ease: NonNullable<Props["ease"]>,
+) {
   const target = useMotionValue(clamp(goal));
   useEffect(() => {
     const tween = animate(target, clamp(goal), {
@@ -81,10 +101,40 @@ function Ring({
     });
     return () => tween.stop();
   }, [duration, target, goal, ease]);
-  const profile = useMemo(() => cubicBezier(...ease), [ease]);
+  const profile = useMemo(() => {
+    const [x1, y1, x2, y2, span, delay] = fitted[index];
+    if (ease.every((v, i) => info.ease[i] === v)) {
+      const curve = cubicBezier(x1, y1, x2, y2);
+      return (t: number) => curve(clamp((t - delay) / span));
+    }
+    const custom = cubicBezier(...ease);
+    return (t: number) => custom(clamp((t - index * 0.018) / 0.937));
+  }, [index, ease]);
   const fraction = useTransform(() =>
-    clamp(target.get() * profile(clamp((clock.get() - index * 0.018) / 0.937))),
+    clamp(target.get() * profile(clock.get())),
   );
+  const reading = useTransform(fraction, (f) =>
+    Math.round(f * measures[index].limit),
+  );
+  return { fraction, reading, profile };
+}
+function Ring({
+  index,
+  fraction,
+  color,
+  inspect,
+  duration,
+  showcase,
+}: {
+  index: number;
+  fraction: MotionValue<number>;
+  color: string;
+  inspect: number | null;
+  duration: number;
+  showcase: boolean;
+}) {
+  const { r, mark } = rings[index],
+    id = useId();
   const length = useTransform(fraction, (n) => Math.max(n, 0.00001));
   const endX = useTransform(
     fraction,
@@ -100,25 +150,38 @@ function Ring({
   return (
     <>
       <defs>
-        <linearGradient id={id + "band"} x1="0" y1="0" x2="1" y2=".5">
+        <linearGradient
+          id={id + "band"}
+          x1="0"
+          y1="0"
+          x2={showcase ? "0" : "1"}
+          y2={showcase ? "1" : ".5"}
+        >
           <stop
             stopColor={
-              "color-mix(in srgb," +
-              color +
-              " 81%," +
-              ["#f50008", "#43dd27", "#0194fa"][index] +
-              ")"
+              showcase
+                ? [color, "#41d700", "#029fd2"][index]
+                : "color-mix(in srgb," +
+                  color +
+                  " 81%," +
+                  ["#f50008", "#43dd27", "#0194fa"][index] +
+                  ")"
             }
           />
-          <stop offset=".54" stopColor={color} />
+          <stop
+            offset=".54"
+            stopColor={showcase ? [color, "#4bf300", "#00b8c0"][index] : color}
+          />
           <stop
             offset="1"
             stopColor={
-              "color-mix(in srgb," +
-              color +
-              " 78%," +
-              ["#ff572c", "#e2ff11", "#1dffba"][index] +
-              ")"
+              showcase
+                ? [color, "#5fe405", "#00c6a9"][index]
+                : "color-mix(in srgb," +
+                  color +
+                  " 78%," +
+                  ["#ff572c", "#e2ff11", "#1dffba"][index] +
+                  ")"
             }
           />
         </linearGradient>
@@ -157,7 +220,7 @@ function Ring({
           cy={endY}
           r={8.2}
           fill={"url(#" + id + "tip)"}
-          style={{ opacity: shine }}
+          style={{ opacity: showcase ? 0 : shine }}
         />
         <path
           d={mark}
@@ -177,7 +240,7 @@ function Ring({
         fontSize={14}
         fontWeight={640}
         letterSpacing={-0.7}
-        fill={color}
+        fill={showcase ? measures[index].ink : color}
         initial={false}
         animate={{ opacity: selected ? 1 : 0 }}
         transition={{ duration: duration * 0.12 }}
@@ -194,7 +257,8 @@ export default function AnimatedActivityRings({
   speed = 1,
   active = true,
   ease = info.ease,
-  progress = [0.84, 0.68, 0.76],
+  showcase = false,
+  progress = showcase ? activity : [0.84, 0.68, 0.76],
 }: Props = {}) {
   const reduced = useSyncExternalStore(
     watchMotion,
@@ -203,6 +267,11 @@ export default function AnimatedActivityRings({
   );
   const duration = reduced ? 0 : 1 / speed;
   const clock = useMotionValue(1);
+  const bands = [
+    useBand(0, progress[0], clock, duration, ease),
+    useBand(1, progress[1], clock, duration, ease),
+    useBand(2, progress[2], clock, duration, ease),
+  ];
   const [inspect, setInspect] = useState<number | null>(null);
   const pointer = useRef<{
     id: number;
@@ -214,6 +283,9 @@ export default function AnimatedActivityRings({
   const ignoreClick = useRef(false);
   const playing = useRef<ReturnType<typeof animate> | null>(null);
   const automatic = useRef(false);
+  const rewind = 0.22;
+  const start = rewind + 0.06;
+  const end = start + 1;
 
   useEffect(() => {
     if (!active || reduced || (automatic.current && !demo)) {
@@ -226,13 +298,14 @@ export default function AnimatedActivityRings({
       }
       return;
     }
+    if (pointer.current) return;
     if (demo && !automatic.current) {
       playing.current?.stop();
       automatic.current = true;
-      playing.current = animate(clock, [clock.get(), 0, 0, 1, 1], {
-        duration: 2.15,
-        times: [0, 0.36 / 2.15, 0.43 / 2.15, 1.43 / 2.15, 1],
-        ease: [[0.17, 0.69, 0.36, 1], "linear", "linear", "linear"],
+      playing.current = animate(clock, [clock.get(), 0, 0, 1, 1, clock.get()], {
+        duration: 2.65,
+        times: [0, rewind / 2.65, start / 2.65, end / 2.65, 2.43 / 2.65, 1],
+        ease: [[0.23, 0.1, 0.36, 1], "linear", "linear", "linear", "easeInOut"],
         repeat: Infinity,
       });
     }
@@ -240,7 +313,7 @@ export default function AnimatedActivityRings({
       playing.current.speed = speed;
       playing.current.play();
     }
-  }, [clock, speed, active, reduced, demo]);
+  }, [clock, speed, active, reduced, demo, start, end, rewind]);
   useEffect(
     () => () => {
       playing.current?.stop();
@@ -254,8 +327,8 @@ export default function AnimatedActivityRings({
     automatic.current = false;
     playing.current?.stop();
     playing.current = animate(clock, [clock.get(), 0, 0, 1], {
-      duration: 1.43,
-      times: [0, 0.36 / 1.43, 0.43 / 1.43, 1],
+      duration: end,
+      times: [0, rewind / end, start / end, 1],
       ease: [[0.17, 0.69, 0.36, 1], "linear", "linear"],
     });
     playing.current.speed = speed;
@@ -274,8 +347,10 @@ export default function AnimatedActivityRings({
       playing.current.speed = speed;
     }
   }
-  const colors = [accent, "#a5ff05", "#04f4fb"];
-  return (
+  const colors = showcase
+    ? [accent === info.accent ? "#e3001e" : accent, "#44d900", "#00b3ca"]
+    : [accent, "#a5ff05", "#04f4fb"];
+  const control = (
     <motion.button
       type="button"
       aria-label="Replay activity rings"
@@ -296,7 +371,11 @@ export default function AnimatedActivityRings({
         const ring = r > 59.5 ? 0 : r > 41 ? 1 : 2;
         ignoreClick.current = false;
         e.currentTarget.setPointerCapture(e.pointerId);
-        playing.current?.pause();
+        // Paused Motion timelines still own their value. Relinquish the
+        // clock before the first move, even when grabbed during playback.
+        playing.current?.stop();
+        playing.current = null;
+        automatic.current = false;
         pointer.current = {
           id: e.pointerId,
           x: e.clientX,
@@ -312,7 +391,18 @@ export default function AnimatedActivityRings({
         if (Math.abs(dx) < 3 && !ignoreClick.current) return;
         ignoreClick.current = true;
         setInspect(p.ring);
-        clock.set(clamp(p.start + dx / p.distance));
+        // Horizontal scrubbing owns the angle directly. Invert the clock
+        // instead of running the finger through the playback easing again.
+        const profile = bands[p.ring].profile;
+        const desired = clamp(profile(p.start) + dx / p.distance);
+        let low = 0,
+          high = 1;
+        for (let k = 0; k < 13; k++) {
+          const middle = (high + low) / 2;
+          if (profile(middle) < desired) low = middle;
+          else high = middle;
+        }
+        clock.set(desired === 1 || desired === 0 ? desired : (low + high) / 2);
       }}
       onPointerUp={(e) => finish(e)}
       onPointerCancel={(e) => finish(e, true)}
@@ -326,13 +416,15 @@ export default function AnimatedActivityRings({
         font: "inherit",
         touchAction: "pan-y",
         userSelect: "none",
-        width: 184,
-        height: 184,
+        width: showcase ? 222 : 184,
+        height: showcase ? 222 : 184,
         borderRadius: 41,
-        background:
-          "radial-gradient(ellipse at top left,#101113 0%,#060607 46%,#030304 100%)",
-        boxShadow:
-          "inset 0 1px 1px #ffffff26,0 17px 26px -10px #0003,0 2px 3px #0001",
+        background: showcase
+          ? "transparent"
+          : "radial-gradient(ellipse at top left,#101113 0%,#060607 46%,#030304 100%)",
+        boxShadow: showcase
+          ? "none"
+          : "inset 0 1px 1px #ffffff26,0 17px 26px -10px #0003,0 2px 3px #0001",
       }}
     >
       <svg
@@ -345,15 +437,196 @@ export default function AnimatedActivityRings({
           <Ring
             key={ring.r}
             index={i}
-            clock={clock}
+            fraction={bands[i].fraction}
+            showcase={showcase}
             color={colors[i]}
             inspect={inspect}
-            goal={progress[i]}
             duration={duration}
-            ease={ease}
           />
         ))}
       </svg>
     </motion.button>
+  );
+  if (!showcase) return control;
+  const selected = inspect ?? 2;
+  return (
+    <div style={{ position: "relative", width: 320, height: 240 }}>
+      <div
+        style={{
+          position: "absolute",
+          left: 0,
+          top: -90,
+          width: 320,
+          height: 420,
+          background: "#f0f0f6",
+          boxShadow: "0 127px #f0f0f6,0 -127px #f0f0f6",
+          overflow: "hidden",
+          color: "#0b0b10",
+          letterSpacing: "-.3px",
+          fontFamily:
+            "-apple-system, BlinkMacSystemFont, 'Inter Variable', sans-serif",
+        }}
+      >
+        <div
+          aria-hidden="true"
+          style={{
+            display: "flex",
+            gap: 7,
+            position: "absolute",
+            top: 52,
+            left: -3,
+          }}
+        >
+          {["Sleep", "Fitness", "Heart"].map((item, i) => (
+            <div
+              key={item}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                background: i === 1 ? "#fff" : "#ffffff77",
+                border: "1px solid #0001",
+                boxShadow: "inset 0 1px #fff, 0 3px 7px #10113008",
+                borderRadius: 14,
+                height: 44,
+                gap: 7,
+                padding: "0 10px",
+                minWidth: i === 1 ? 121 : 96,
+              }}
+            >
+              {i === 0 ? (
+                <span
+                  style={{
+                    display: "grid",
+                    placeItems: "center",
+                    width: 25,
+                    height: 25,
+                    borderRadius: "50%",
+                    background:
+                      "radial-gradient(closest-side,#fff 66%,transparent 70%),conic-gradient(#fb785e 23%,#fff 23% 25%,#3359f8 25% 70%,#fff 70% 72%,#05a091 72%)",
+                    fontSize: 9,
+                    fontWeight: 720,
+                  }}
+                >
+                  94
+                </span>
+              ) : i === 1 ? (
+                <svg width="24" height="24" viewBox="0 0 24 24">
+                  {colors.map((c, j) => (
+                    <g key={j}>
+                      <circle
+                        cx="12"
+                        cy="12"
+                        r={10 - j * 3.5}
+                        fill="none"
+                        stroke={c}
+                        strokeOpacity=".2"
+                        strokeWidth="3"
+                      />
+                      <circle
+                        cx="12"
+                        cy="12"
+                        r={10 - j * 3.5}
+                        fill="none"
+                        stroke={c}
+                        strokeWidth="3"
+                        pathLength="1"
+                        strokeDasharray={progress[j] + " 1"}
+                        strokeLinecap="round"
+                        transform="rotate(-90 12 12)"
+                      />
+                    </g>
+                  ))}
+                </svg>
+              ) : (
+                <svg width="23" height="23" viewBox="0 0 24 24">
+                  <path
+                    d="M12 22S1 15 1 8c0-7 8-8 11-3 3-5 11-4 11 3 0 7-11 14-11 14Z"
+                    fill="#ff1b43"
+                  />
+                </svg>
+              )}
+              <span
+                style={{
+                  display: "grid",
+                  color: "#777780",
+                  fontSize: 11,
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {item}
+                <span
+                  style={{ color: "#101014", fontWeight: 620, fontSize: 12 }}
+                >
+                  {["High", "1,520 steps", "104 BPM"][i]}
+                </span>
+              </span>
+            </div>
+          ))}
+        </div>
+        <div style={{ position: "absolute", top: 92, left: 49 }}>{control}</div>
+        <div style={{ position: "absolute", left: 25, top: 305, right: 22 }}>
+          <div
+            style={{
+              fontWeight: 670,
+              fontSize: 22,
+              lineHeight: 1.22,
+              letterSpacing: "-.78px",
+            }}
+          >
+            {inspect === null
+              ? "A good day to stand"
+              : measures[selected].label + " progress"}
+          </div>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "baseline",
+              marginTop: 6,
+              gap: 6,
+              justifyContent: "space-between",
+            }}
+          >
+            {measures.map((m, i) => (
+              <motion.div
+                key={m.label}
+                animate={{
+                  opacity: inspect === null || inspect === i ? 1 : 0.35,
+                }}
+                transition={{ duration: duration * 0.12 }}
+                style={{
+                  color: m.ink,
+                  fontSize: 11,
+                  letterSpacing: "-.3px",
+                  fontVariantNumeric: "tabular-nums",
+                  fontWeight: 670,
+                }}
+              >
+                <motion.span data-total={i}>{bands[i].reading}</motion.span>/
+                {m.limit} {m.unit}
+              </motion.div>
+            ))}
+          </div>
+          <svg
+            aria-hidden="true"
+            width="270"
+            height="37"
+            viewBox="0 0 270 37"
+            style={{ display: "block", marginTop: 11 }}
+          >
+            {colors.map((color, i) => (
+              <g key={i} transform={"translate(0 " + (11 + i * 12) + ")"}>
+                <path d="M0 0h270" stroke="#0002" />
+                <path
+                  d={histograms[i]}
+                  stroke={color}
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                />
+              </g>
+            ))}
+          </svg>
+        </div>
+      </div>
+    </div>
   );
 }

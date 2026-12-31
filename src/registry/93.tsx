@@ -1,11 +1,6 @@
 "use client";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type PointerEvent,
-} from "react";
+import { gestureAt, useGesturePlayback } from "../trajectory";
+import { useCallback, useRef, useState, type PointerEvent } from "react";
 import {
   motion,
   useReducedMotion,
@@ -131,7 +126,7 @@ export default function FluidOnboarding({
     x: number;
     v: number;
   } | null>(null);
-  const move = useCallback(
+  const settle = useCallback(
     (n: number) => {
       set(n);
       if (reduced) phase.jump(n);
@@ -145,22 +140,51 @@ export default function FluidOnboarding({
     },
     [stiffness, damping, speed, mass, reduced, phase],
   );
-  useEffect(() => {
-    if (!active || !demo || reduced) return;
-    let direction = 1;
-    const advance = () => {
-      const n = Math.round(phase.get());
-      if (n <= 0) direction = 1;
-      else if (n >= 2) direction = -1;
-      move(clamp(n + direction, 2));
-    };
-    const first = setTimeout(advance, 90 / speed);
-    const interval = setInterval(advance, 2060 / speed);
-    return () => {
-      clearInterval(interval);
-      clearTimeout(first);
-    };
-  }, [active, demo, reduced, speed, move, phase]);
+
+  const path = [
+    [0, 0],
+    [165, 0],
+    [356, 0.17],
+    [643, 0.8],
+    [786, 1.011],
+    [890, 1],
+    [2020, 1],
+    [2250, 1.63],
+    [2450, 1.995],
+    [2530, 2],
+    [3890, 2],
+    [4070, 1.83],
+    [4290, 1.11],
+    [4430, 1],
+    [5270, 1],
+    [5590, 0.13],
+    [5740, 0],
+  ];
+  const entry = useRef<number | null>(null);
+  const rewind = useGesturePlayback(
+    active && demo && !reduced,
+    speed,
+    6640,
+    (t, dt) => {
+      if (touch.current) return;
+      if (entry.current === null) {
+        phase.stop();
+        entry.current = phase.get();
+      } else if (t < dt) entry.current = 0;
+      const value =
+        gestureAt(path, t) + entry.current * Math.max(0, 1 - t / 610) ** 2;
+      phase.set(value);
+      const nearest = Math.round(value);
+      if (page !== nearest) {
+        set(nearest);
+      }
+    },
+  );
+  function move(n: number) {
+    entry.current = null;
+    rewind();
+    settle(n);
+  }
   function end(e: PointerEvent<HTMLDivElement>, cancelled = false) {
     const t = touch.current;
     if (!t || t.id !== e.pointerId) return;

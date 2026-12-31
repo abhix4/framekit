@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useId, useState } from "react";
+import { useDemoCues } from "../cues";
+import { useId, useState } from "react";
 import { Coffee, Trees, Landmark, X, ChevronRight } from "lucide-react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 export const info = {
@@ -57,16 +58,13 @@ export default function InteractiveMapPins({
   const [spot, choose] = useState(-1);
   const reduced = useReducedMotion();
   const uid = useId();
-  useEffect(() => {
-    if (!demo || !active) return;
-    const go = () => choose((s) => (s === 2 ? -1 : s + 1));
-    const initial = setTimeout(go, 110 / speed),
-      timer = setInterval(go, 1780 / speed);
-    return () => {
-      clearTimeout(initial);
-      clearInterval(timer);
-    };
-  }, [active, demo, speed]);
+  const go = () => choose((s) => (s === 2 ? -1 : s + 1));
+  useDemoCues(active && demo, speed, 6810, [
+    [160, go],
+    [2030, go],
+    [3730, go],
+    [5520, go],
+  ]);
   const pin = pins[spot];
   const spring = reduced
     ? { duration: 0 }

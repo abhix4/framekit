@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { useDemoCues } from "../cues";
+import { useState, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
   Plus,
@@ -89,35 +90,23 @@ export default function RadialMenu({
   const icons = [Type, Paperclip, Camera, Mic, Picture];
   const labels = ["Text", "Attach", "Camera", "Voice", "Photo"];
   const Tool = icons[current] ?? Plus;
-  useEffect(() => {
-    if (!active || !demo) return;
-    const sequence = [
-      [260, () => expand(true)],
-      [
-        1640,
-        () => {
-          expand(false);
-          set(2);
-        },
-      ],
-      [
-        2800,
-        () => {
-          set(-1);
-        },
-      ],
-    ] as [number, () => void][];
-    const play = () =>
-      sequence.map(([time, run]) => window.setTimeout(run, time / speed));
-    let timers = play();
-    const loop = window.setInterval(() => {
-      timers = play();
-    }, 3650 / speed);
-    return () => {
-      clearInterval(loop);
-      timers.forEach(clearTimeout);
-    };
-  }, [active, demo, speed]);
+  const sequence = [
+    [260, () => expand(true)],
+    [
+      1640,
+      () => {
+        expand(false);
+        set(2);
+      },
+    ],
+    [
+      2800,
+      () => {
+        set(-1);
+      },
+    ],
+  ] as [number, () => void][];
+  useDemoCues(active && demo, speed, 3640, sequence);
 
   return (
     <div

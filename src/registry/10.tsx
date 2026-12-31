@@ -1,5 +1,6 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { gestureAt, useGesturePlayback } from "../trajectory";
+import { useState, useRef } from "react";
 import {
   motion,
   animate,
@@ -81,6 +82,7 @@ export default function SwipeToDelete({
   const centerTrash = useTransform(x, [-254, -threshold], [-97, 0]);
   useMotionValueEvent(x, "change", (v) => arm(v <= -threshold));
   function settle(target: number) {
+    rewind();
     pointer.current = null;
     remove(target === -270);
     if (reduced) x.jump(target);
@@ -106,30 +108,40 @@ export default function SwipeToDelete({
   function cancel(e: React.PointerEvent<HTMLDivElement>) {
     if (pointer.current?.id === e.pointerId) settle(pointer.current.snap);
   }
-  useEffect(() => {
-    if (!active || !demo || reduced) return;
-    const play = animate(
-      x,
-      [0, -42, -72, -68, -68, 0, 0, -57, -149, -270, -270, 3, 0, 0],
-      {
-        duration: 3.58 / speed,
-        times: [
-          0, 0.082, 0.129, 0.16, 0.25, 0.326, 0.38, 0.473, 0.55, 0.62, 0.81,
-          0.91, 0.96, 1,
-        ],
-        ease: "easeInOut",
-        repeat: Infinity,
-        onUpdate: (v) => remove(v < -257),
-      },
-    );
-    return () => {
-      play.stop();
-      if (!pointer.current)
-        animate(x, x.get() < -257 ? -270 : x.get() < -32 ? -68 : 0, {
-          duration: 0.16 / speed,
-        });
-    };
-  }, [x, active, demo, speed, reduced]);
+
+  const path = [
+    [0, 0],
+    [235, -29],
+    [359, -60],
+    [465, -72],
+    [590, -68],
+    [895, -68],
+    [1090, -9],
+    [1230, 0],
+    [1440, 0],
+    [1610, -34],
+    [1875, -106],
+    [1985, -151],
+    [2170, -258],
+    [2250, -270],
+    [2860, -270],
+    [3030, -105],
+    [3240, 3],
+    [3410, 0],
+  ];
+  const rewind = useGesturePlayback(
+    active && demo && !reduced,
+    speed,
+    3880,
+    (ms) => {
+      if (pointer.current) return;
+      if (x.isAnimating()) x.stop();
+      const v = gestureAt(path, ms);
+      x.set(v);
+      if (deleted !== v < -257) remove(v < -257);
+    },
+  );
+
   return (
     <div
       style={{
@@ -178,12 +190,17 @@ export default function SwipeToDelete({
       <motion.div
         onPointerDown={(e) => {
           if (e.button !== 0 || !e.isPrimary) return;
+          rewind();
           x.stop();
           pointer.current = {
             id: e.pointerId,
             origin: e.clientX,
             scale: 268 / e.currentTarget.getBoundingClientRect().width,
-            offset: x.get(),
+            offset:
+              x.get() < -threshold
+                ? -threshold -
+                  88 * Math.atanh(Math.min(0.999, (-x.get() - threshold) / 88))
+                : x.get(),
             snap: x.get() < -32 ? -68 : 0,
           };
           e.currentTarget.setPointerCapture(e.pointerId);

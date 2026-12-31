@@ -1,5 +1,6 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { gestureAt, useGesturePlayback } from "../trajectory";
+import { useState, useRef } from "react";
 import {
   animate,
   motion,
@@ -70,35 +71,36 @@ export default function LiquidToggle({
         velocity: Math.min(200, Math.max(-200, velocity)),
       });
   };
-  useEffect(() => {
-    if (!active || !demo || reduced) return;
-    const run = animate(x, [50, 50, 40, 23, 26, 10, -1, 0, 0, 53, 49, 50, 50], {
-      times: [
-        0, 0.075, 0.184, 0.252, 0.328, 0.394, 0.445, 0.53, 0.68, 0.785, 0.855,
-        0.92, 1,
-      ],
-      duration: 3.24 / speed,
-      ease: "easeInOut",
-      repeat: Infinity,
-    });
-    const script = () =>
-      [50, 1260, 2090, 2200].map((t, i) =>
-        window.setTimeout(() => press(i % 2 === 0), t / speed),
-      );
-    let timers = script();
-    const loop = window.setInterval(() => {
-      timers = script();
-    }, 3240 / speed);
-    return () => {
-      run.stop();
-      timers.forEach(clearTimeout);
-      clearInterval(loop);
-      if (!pointer.current) {
-        press(false);
-        animate(x, x.get() > 25 ? 50 : 0, { duration: 0.18 / speed });
-      }
-    };
-  }, [active, demo, speed, reduced, x]);
+
+  const path = [
+    [0, 50],
+    [210, 50],
+    [585, 40],
+    [830, 23],
+    [1060, 26],
+    [1270, 10],
+    [1410, -1.5],
+    [1580, 0],
+    [2170, 0],
+    [2220, 3],
+    [2320, 35],
+    [2430, 52.7],
+    [2580, 49.5],
+    [2790, 50],
+  ];
+  const rewind = useGesturePlayback(
+    active && demo && !reduced,
+    speed,
+    3240,
+    (ms) => {
+      if (pointer.current) return;
+      if (x.isAnimating()) x.stop();
+      x.set(gestureAt(path, ms));
+      const down = (ms >= 60 && ms < 1260) || (ms >= 2050 && ms < 2200);
+      if (down !== pressed) press(down);
+    },
+  );
+
   return (
     <motion.button
       type="button"
@@ -107,6 +109,7 @@ export default function LiquidToggle({
       aria-label="Enable"
       onPointerDown={(e) => {
         if (e.button !== 0 || !e.isPrimary) return;
+        rewind();
         x.stop();
         pointer.current = {
           id: e.pointerId,

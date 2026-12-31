@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useDemoCues } from "../cues";
+import { useState } from "react";
 import {
   motion,
   useSpring,
@@ -66,30 +67,13 @@ export default function MagneticButton({
     y.set(p.y);
   };
   const idle = () => set({ x: 0, y: 0 });
-  useEffect(() => {
-    if (!active || !demo) return;
-    const set = (p: { x: number; y: number }) => {
-      if (reduced) return;
-      x.set(p.x);
-      y.set(p.y);
-    };
-    const sequence = [
-      [280, () => set({ x: 30, y: -15 })],
-      [770, () => set({ x: -29, y: 18 })],
-      [1280, () => set({ x: 0, y: 0 })],
-      [1450, () => spin((t) => t + 1)],
-    ] as [number, () => void][];
-    const play = () =>
-      sequence.map(([time, run]) => window.setTimeout(run, time / speed));
-    let timers = play();
-    const loop = window.setInterval(() => {
-      timers = play();
-    }, 3650 / speed);
-    return () => {
-      clearInterval(loop);
-      timers.forEach(clearTimeout);
-    };
-  }, [active, demo, speed, x, y, reduced]);
+  const sequence = [
+    [280, () => set({ x: 30, y: -15 })],
+    [770, () => set({ x: -29, y: 18 })],
+    [1280, () => set({ x: 0, y: 0 })],
+    [1450, () => spin((t) => t + 1)],
+  ] as [number, () => void][];
+  useDemoCues(active && demo, speed, 2360, sequence);
 
   return (
     <div

@@ -1,5 +1,6 @@
 "use client";
-import { useId, useState, useEffect, useRef, type CSSProperties } from "react";
+import { useDemoCues } from "../cues";
+import { useId, useState, useRef, type CSSProperties } from "react";
 import { motion, useReducedMotion, LayoutGroup } from "motion/react";
 import { X, Orbit, Sun, Leaf } from "lucide-react";
 
@@ -47,20 +48,15 @@ export default function SharedElementPageTransition({
   const [selected, open] = useState<number | null>(null);
   const id = useId();
   const nextAsset = useRef(0);
-  useEffect(() => {
-    if (!demo || !active || reduced) return;
-    const advance = () => {
-      const next = nextAsset.current;
-      open(next % 2 === 0 ? next / 2 : null);
-      nextAsset.current = (next + 1) % 6;
-    };
-    const start = window.setTimeout(advance, 60);
-    const timer = window.setInterval(advance, 1650 / speed);
-    return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(start);
-    };
-  }, [active, demo, reduced, speed]);
+  const advance = () => {
+    const next = nextAsset.current;
+    open(next % 2 === 0 ? next / 2 : null);
+    nextAsset.current = (next + 1) % 6;
+  };
+  useDemoCues(demo && active && !reduced, speed, 3400, [
+    [190, advance],
+    [2200, advance],
+  ]);
   const assets = [
     ["Axis", "$241.72", accent],
     ["Solar", "$102.96", "#ec8e24"],

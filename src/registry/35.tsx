@@ -1,4 +1,5 @@
 "use client";
+import { useDemoCues } from "../cues";
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Minus, Plus } from "lucide-react";
@@ -88,39 +89,27 @@ export default function Stepper({
     };
     tick.current = window.setTimeout(repeat, 385);
   };
-  useEffect(() => {
-    if (!active || !demo) return;
-    const sequence = [
-      [270, () => set(4)],
-      [540, () => set(5)],
-      [920, () => set(6)],
-      [
-        1550,
-        () => {
-          turn(-1);
-          set(5);
-        },
-      ],
-      [1840, () => set(4)],
-      [
-        2800,
-        () => {
-          turn(1);
-          set(3);
-        },
-      ],
-    ] as [number, () => void][];
-    const play = () =>
-      sequence.map(([time, run]) => window.setTimeout(run, time / speed));
-    let timers = play();
-    const loop = window.setInterval(() => {
-      timers = play();
-    }, 3650 / speed);
-    return () => {
-      clearInterval(loop);
-      timers.forEach(clearTimeout);
-    };
-  }, [active, demo, speed]);
+  const sequence = [
+    [270, () => set(4)],
+    [540, () => set(5)],
+    [920, () => set(6)],
+    [
+      1550,
+      () => {
+        turn(-1);
+        set(5);
+      },
+    ],
+    [1840, () => set(4)],
+    [
+      2800,
+      () => {
+        turn(1);
+        set(3);
+      },
+    ],
+  ] as [number, () => void][];
+  useDemoCues(active && demo, speed, 3520, sequence);
 
   return (
     <div style={{ ...row, ...panel, padding: 7, borderRadius: 35 }}>

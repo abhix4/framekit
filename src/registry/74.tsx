@@ -1,11 +1,6 @@
 "use client";
-import {
-  useState,
-  useEffect,
-  useRef,
-  useCallback,
-  type PointerEvent,
-} from "react";
+import { gestureAt, useGesturePlayback } from "../trajectory";
+import { useState, useRef, useCallback, type PointerEvent } from "react";
 import {
   animate,
   motion,
@@ -207,7 +202,7 @@ export default function SwipePage({
     velocity: number;
   } | null>(null);
   const next = useRef(0);
-  const snap = useCallback(
+  const settle = useCallback(
     (n: number) => {
       next.current = bound(n);
       setPage(next.current);
@@ -217,21 +212,57 @@ export default function SwipePage({
     },
     [position, duration, ease],
   );
-  useEffect(() => {
-    if (!demo || !duration) return;
-    let direction = 1;
-    const advance = () => {
-      if (next.current === 0) direction = 1;
-      if (next.current === 2) direction = -1;
-      snap(next.current + direction);
-    };
-    const lead = setTimeout(advance, 80);
-    const timer = setInterval(advance, 1600 * duration);
-    return () => {
-      clearTimeout(lead);
-      clearInterval(timer);
-    };
-  }, [duration, demo, snap]);
+
+  const path = [
+    [0, 0],
+    [115, 0],
+    [250, 0.12],
+    [390, 0.26],
+    [453, 0.24],
+    [620, 0.01],
+    [722, 0],
+    [1010, 0],
+    [1190, 0.32],
+    [1390, 0.94],
+    [1570, 1],
+    [2210, 1],
+    [2380, 1.3],
+    [2580, 1.97],
+    [2680, 2],
+    [3660, 2],
+    [3920, 1.33],
+    [4100, 1],
+    [4720, 1],
+    [4890, 0.56],
+    [5010, 0.06],
+    [5160, 0],
+  ];
+  const entry = useRef<number | null>(null);
+  const rewind = useGesturePlayback(
+    active && demo && !reduced,
+    speed,
+    5880,
+    (t, dt) => {
+      if (anchor.current) return;
+      if (entry.current === null) {
+        position.stop();
+        entry.current = position.get();
+      } else if (t < dt) entry.current = 0;
+      const value =
+        gestureAt(path, t) + entry.current * Math.max(0, 1 - t / 610) ** 2;
+      position.set(value);
+      const nearest = Math.round(value);
+      if (page !== nearest) {
+        next.current = nearest;
+        setPage(nearest);
+      }
+    },
+  );
+  function snap(n: number) {
+    entry.current = null;
+    rewind();
+    settle(n);
+  }
   function release(e: PointerEvent<HTMLDivElement>, cancel = false) {
     const a = anchor.current;
     if (!a || a.id !== e.pointerId) return;

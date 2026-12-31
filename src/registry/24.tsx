@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect, useRef, useId } from "react";
+import { useDemoCues } from "../cues";
+import { useState, useRef, useId } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Search, X, ArrowUpRight } from "lucide-react";
 
@@ -74,32 +75,20 @@ export default function ExpandingSearch({
     query("");
     trigger.current?.focus({ preventScroll: true });
   };
-  useEffect(() => {
-    if (!active || !demo) return;
-    const sequence = [
-      [240, () => show(true)],
-      [820, () => query("A")],
-      [1120, () => query("Ar")],
-      [1320, () => query("Art")],
-      [
-        2150,
-        () => {
-          query("");
-          show(false);
-        },
-      ],
-    ] as [number, () => void][];
-    const play = () =>
-      sequence.map(([time, run]) => window.setTimeout(run, time / speed));
-    let timers = play();
-    const loop = window.setInterval(() => {
-      timers = play();
-    }, 3650 / speed);
-    return () => {
-      clearInterval(loop);
-      timers.forEach(clearTimeout);
-    };
-  }, [active, demo, speed]);
+  const sequence = [
+    [240, () => show(true)],
+    [820, () => query("A")],
+    [1120, () => query("Ar")],
+    [1320, () => query("Art")],
+    [
+      2150,
+      () => {
+        query("");
+        show(false);
+      },
+    ],
+  ] as [number, () => void][];
+  useDemoCues(active && demo, speed, 2860, sequence);
 
   return (
     <motion.div

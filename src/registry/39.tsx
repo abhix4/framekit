@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useDemoCues } from "../cues";
+import { useState } from "react";
 import { motion } from "motion/react";
 
 export const info = {
@@ -26,18 +27,12 @@ export default function MorphingShapes({
 }: Props = {}) {
   const [step, setStep] = useState(0);
   const next = () => setStep((x) => x + 1);
-  useEffect(() => {
-    if (!demo || !active) return;
-    let interval = 0;
-    const lead = window.setTimeout(() => {
-      next();
-      interval = window.setInterval(next, 1040 / speed);
-    }, 133 / speed);
-    return () => {
-      window.clearTimeout(lead);
-      window.clearInterval(interval);
-    };
-  }, [active, demo, speed]);
+  useDemoCues(active && demo, speed, 4160, [
+    [130, next],
+    [1010, next],
+    [2040, next],
+    [3150, next],
+  ]);
 
   const shape = step % 4;
   const points = Array.from({ length: 96 }, (_, i) => {

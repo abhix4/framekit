@@ -136,18 +136,38 @@ test("globe responds on both axes and stops coasting when held", async ({
   const initial = await snap();
   await globe.press("ArrowDown");
   await expect.poll(async () => (await snap()) !== initial).toBe(true);
-  await page.mouse.move(x + width * 0.3, y + width * 0.5);
-  await page.mouse.down();
-  await page.mouse.move(x + width * 0.76, y + width * 0.52, { steps: 8 });
-  await page.mouse.up();
+  // A gap of 95 ms after the last move counts as a hold. Specify the
+  // actual flick timing so a slow test runner cannot turn it into a hold.
+  const cdp = await page.context().newCDPSession(page);
+  const start = Date.now() / 1000 - 0.15;
+  const flick = (
+    type: "mousePressed" | "mouseMoved" | "mouseReleased",
+    step: number,
+    ms: number,
+  ) =>
+    cdp.send("Input.dispatchMouseEvent", {
+      type,
+      x: x + width * (0.3 + (step * 0.46) / 8),
+      y: y + width * (0.5 + (step * 0.02) / 8),
+      button: "left",
+      buttons: type === "mouseReleased" ? 0 : 1,
+      clickCount: type === "mouseMoved" ? 0 : 1,
+      timestamp: start + ms / 1000,
+    });
+  await flick("mousePressed", 0, 0);
+  for (let i = 1; i <= 8; i++) await flick("mouseMoved", i, i * 16);
+  await flick("mouseReleased", 8, 136);
   const released = await snap();
   await expect.poll(async () => (await snap()) !== released).toBe(true);
+  await page.mouse.move(x + width * 0.76, y + width * 0.52);
   await page.mouse.down();
   await page.waitForTimeout(110);
   const stopped = await snap();
   await page.waitForTimeout(150);
   expect((await snap()) === stopped).toBe(true);
   await page.mouse.up();
+  await page.waitForTimeout(150);
+  expect((await snap()) === stopped).toBe(true);
 });
 
 test("on a phone the sheet follows the finger, springs back on touchcancel, then dismisses", async ({

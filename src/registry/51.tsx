@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useDemoCues } from "../cues";
+import { useState } from "react";
 import { motion } from "motion/react";
 import { Plane, ChevronDown } from "lucide-react";
 
@@ -30,18 +31,10 @@ export default function FoldingCard({
 }: Props = {}) {
   const [step, setStep] = useState(0);
   const next = () => setStep((x) => x + 1);
-  useEffect(() => {
-    if (!demo || !active) return;
-    let interval = 0;
-    const lead = window.setTimeout(() => {
-      next();
-      interval = window.setInterval(next, 2250 / speed);
-    }, 133 / speed);
-    return () => {
-      window.clearTimeout(lead);
-      window.clearInterval(interval);
-    };
-  }, [active, demo, speed]);
+  useDemoCues(active && demo, speed, 3460, [
+    [185, next],
+    [2230, next],
+  ]);
 
   const open = step % 2 === 1;
   return (

@@ -1,4 +1,5 @@
 "use client";
+import { useDemoCues } from "../cues";
 import { useState, useEffect, type PointerEvent } from "react";
 import {
   animate,
@@ -32,18 +33,14 @@ export default function ColorWheel({
   const reduced = useReducedMotion();
   const duration = active && !reduced ? 0.44 / speed : 0;
   const [custom, choose] = useState<number | null>(null);
-  useEffect(() => {
-    if (!demo || !active || reduced) return;
-    const advance = () => {
-      choose((v) => ((v ?? 244) + 72) % 360);
-    };
-    const start = window.setTimeout(advance, 60);
-    const timer = window.setInterval(advance, 1100 / speed);
-    return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(start);
-    };
-  }, [active, demo, reduced, speed]);
+  const advance = () => {
+    choose((v) => ((v ?? 244) + 72) % 360);
+  };
+  useDemoCues(demo && active && !reduced, speed, 3090, [
+    [190, advance],
+    [1270, advance],
+    [1950, advance],
+  ]);
   const red = parseInt(accent.slice(1, 3), 16);
   const green = parseInt(accent.slice(3, 5), 16);
   const blue = parseInt(accent.slice(5), 16);

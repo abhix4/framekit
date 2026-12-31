@@ -1,4 +1,5 @@
 "use client";
+import { useDemoCues } from "../cues";
 import { useState, useRef, useEffect } from "react";
 import {
   motion,
@@ -94,42 +95,30 @@ export default function GestureNavigation({
     snap(page);
   };
   useEffect(() => () => x.stop(), [x]);
-  useEffect(() => {
-    if (!active || !demo) return;
-    const go = (n: number) => {
-      if (grab.current) return;
-      set(n);
-      if (reduced) x.jump(-193 * n);
-      else
-        animate(x, -193 * n, {
-          type: "spring",
-          mass,
-          stiffness: stiffness * speed * speed,
-          damping: damping * speed,
-        });
-    };
-    const sequence = [
-      [340, () => go(1)],
-      [1180, () => go(2)],
-      [2040, () => go(1)],
-      [
-        2800,
-        () => {
-          go(0);
-        },
-      ],
-    ] as [number, () => void][];
-    const play = () =>
-      sequence.map(([time, run]) => window.setTimeout(run, time / speed));
-    let timers = play();
-    const loop = window.setInterval(() => {
-      timers = play();
-    }, 3650 / speed);
-    return () => {
-      clearInterval(loop);
-      timers.forEach(clearTimeout);
-    };
-  }, [active, demo, speed, stiffness, damping, mass, x, reduced]);
+  const go = (n: number) => {
+    if (grab.current) return;
+    set(n);
+    if (reduced) x.jump(-193 * n);
+    else
+      animate(x, -193 * n, {
+        type: "spring",
+        mass,
+        stiffness: stiffness * speed * speed,
+        damping: damping * speed,
+      });
+  };
+  const sequence = [
+    [340, () => go(1)],
+    [1180, () => go(2)],
+    [2040, () => go(1)],
+    [
+      2800,
+      () => {
+        go(0);
+      },
+    ],
+  ] as [number, () => void][];
+  useDemoCues(active && demo, speed, 3750, sequence);
 
   return (
     <div

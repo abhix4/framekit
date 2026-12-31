@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect, type CSSProperties } from "react";
+import { useDemoCues } from "../cues";
+import { useState, type CSSProperties } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { Activity, Flower2, BookOpen, ChevronDown, Check } from "lucide-react";
 
@@ -41,18 +42,13 @@ export default function StaggeredReveal({
 
   const [expanded, toggle] = useState(true);
   const [chosen, choose] = useState([0, 2]);
-  useEffect(() => {
-    if (!demo || !active || reduced) return;
-    const advance = () => {
-      toggle((v) => !v);
-    };
-    const start = window.setTimeout(advance, 60);
-    const timer = window.setInterval(advance, 1650 / speed);
-    return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(start);
-    };
-  }, [active, demo, reduced, speed]);
+  const advance = () => {
+    toggle((v) => !v);
+  };
+  useDemoCues(demo && active && !reduced, speed, 3500, [
+    [165, advance],
+    [2280, advance],
+  ]);
   const rows = ["Movement", "Meditation", "Reading"];
   return (
     <motion.div

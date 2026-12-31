@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { gestureAt, useGesturePlayback } from "../trajectory";
+import { useState, useRef } from "react";
 import {
   motion,
   animate,
@@ -81,6 +82,7 @@ export default function FlickToDismiss({
     ts: number;
   } | null>(null);
   function settle(dx: number, dy: number) {
+    rewind();
     p.current = null;
     hold(false);
     const length = Math.hypot(dx, dy);
@@ -110,42 +112,39 @@ export default function FlickToDismiss({
     x.set(left);
     y.set(top);
   }
-  useEffect(() => {
-    if (!active || !demo || reduced) return;
-    const path = (v: typeof x, track: number[]) =>
-      animate(v, track, {
-        times: [0, 0.11, 0.21, 0.32, 0.38, 0.52, 0.66, 0.79, 0.87, 0.92, 1],
-        duration: 3.82 / speed,
-        ease: "easeInOut",
-        repeat: Infinity,
-      });
-    const a = path(x, [0, -27, -12, 13, 70, 315, 315, -11, 3, 0, 0]),
-      b = path(y, [0, 14, 8, -8, -32, -127, -127, 5, -1, 0, 0]);
-    const script = () => [
-      window.setTimeout(() => hold(true), 65 / speed),
-      window.setTimeout(() => {
-        hold(false);
-        toss(true);
-      }, 1460 / speed),
-      window.setTimeout(() => toss(false), 2520 / speed),
-    ];
-    let timers = script();
-    const loop = window.setInterval(() => {
-      timers = script();
-    }, 3820 / speed);
-    return () => {
-      a.stop();
-      b.stop();
-      timers.forEach(clearTimeout);
-      clearInterval(loop);
-      if (!p.current) {
-        hold(false);
-        toss(false);
-        animate(x, 0, { duration: 0.23 / speed });
-        animate(y, 0, { duration: 0.23 / speed });
-      }
-    };
-  }, [x, y, active, demo, speed, reduced]);
+
+  const path = [
+    [0, 0, 0],
+    [92, 0, 0],
+    [410, -27, 14],
+    [770, -12, 8],
+    [1190, 13, -8],
+    [1450, 70, -32],
+    [1620, 244, -104],
+    [1820, 315, -127],
+    [2510, 315, -127],
+    [2780, 65, -13],
+    [3000, -11, 5],
+    [3210, 3, -1],
+    [3460, 0, 0],
+  ];
+  const rewind = useGesturePlayback(
+    active && demo && !reduced,
+    speed,
+    3820,
+    (ms) => {
+      if (p.current) return;
+      if (x.isAnimating()) x.stop();
+      if (y.isAnimating()) y.stop();
+      x.set(gestureAt(path, ms));
+      y.set(gestureAt(path, ms, 2));
+      const contact = ms >= 65 && ms < 1450,
+        outside = ms >= 1630 && ms < 2510;
+      if (contact !== held) hold(contact);
+      if (outside !== exit) toss(outside);
+    },
+  );
+
   return (
     <div
       style={{
@@ -180,6 +179,7 @@ export default function FlickToDismiss({
         onPointerDown={(e) => {
           if (e.button !== 0 || !e.isPrimary) return;
           e.currentTarget.setPointerCapture(e.pointerId);
+          rewind();
           x.stop();
           y.stop();
           hold(true);

@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { useDemoCues } from "../cues";
+import { useState, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { LayoutGrid, Folder, Settings, ChevronDown, Check } from "lucide-react";
 
@@ -61,35 +62,23 @@ export default function MorphingNavbar({
   const labels = ["Overview", "Projects", "Settings"];
   const icons = [LayoutGrid, Folder, Settings];
   const Current = icons[current];
-  useEffect(() => {
-    if (!active || !demo) return;
-    const sequence = [
-      [360, () => show(true)],
-      [
-        1670,
-        () => {
-          show(false);
-          set(1);
-        },
-      ],
-      [
-        2800,
-        () => {
-          set(0);
-        },
-      ],
-    ] as [number, () => void][];
-    const play = () =>
-      sequence.map(([time, run]) => window.setTimeout(run, time / speed));
-    let timers = play();
-    const loop = window.setInterval(() => {
-      timers = play();
-    }, 3650 / speed);
-    return () => {
-      clearInterval(loop);
-      timers.forEach(clearTimeout);
-    };
-  }, [active, demo, speed]);
+  const sequence = [
+    [360, () => show(true)],
+    [
+      1670,
+      () => {
+        show(false);
+        set(1);
+      },
+    ],
+    [
+      2800,
+      () => {
+        set(0);
+      },
+    ],
+  ] as [number, () => void][];
+  useDemoCues(active && demo, speed, 3540, sequence);
 
   return (
     <motion.div

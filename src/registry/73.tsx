@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect, type CSSProperties } from "react";
+import { useDemoCues } from "../cues";
+import { useState, type CSSProperties } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { Moon, Sun } from "lucide-react";
 
@@ -40,18 +41,13 @@ export default function CircularReveal({
 
   const [origin, setOrigin] = useState([183, 130]);
   const [dark, setDark] = useState(false);
-  useEffect(() => {
-    if (!demo || !active || reduced) return;
-    const advance = () => {
-      setDark((v) => !v);
-    };
-    const start = window.setTimeout(advance, 60);
-    const timer = window.setInterval(advance, 1650 / speed);
-    return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(start);
-    };
-  }, [active, demo, reduced, speed]);
+  const advance = () => {
+    setDark((v) => !v);
+  };
+  useDemoCues(demo && active && !reduced, speed, 3240, [
+    [210, advance],
+    [1960, advance],
+  ]);
   return (
     <button
       type="button"

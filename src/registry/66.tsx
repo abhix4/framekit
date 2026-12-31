@@ -1,4 +1,5 @@
 "use client";
+import { useDemoCues } from "../cues";
 import { useId, useState, useEffect } from "react";
 import {
   motion,
@@ -36,18 +37,14 @@ export default function CircularGauge({
   const [focused, focus] = useState(false),
     [dragging, drag] = useState(false);
   const gradient = useId();
-  useEffect(() => {
-    if (!demo || !active || reduced) return;
-    const advance = () => {
-      setValue((v) => (v === 71 ? 24 : v === 24 ? 92 : 71));
-    };
-    const start = window.setTimeout(advance, 60);
-    const timer = window.setInterval(advance, 1650 / speed);
-    return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(start);
-    };
-  }, [active, demo, reduced, speed]);
+  const advance = () => {
+    setValue((v) => (v === 71 ? 24 : v === 24 ? 92 : 71));
+  };
+  useDemoCues(demo && active && !reduced, speed, 4230, [
+    [160, advance],
+    [1370, advance],
+    [2980, advance],
+  ]);
   const count = useMotionValue(71);
   const display = useTransform(count, (x) => String(Math.round(x * 10)));
   const status = useTransform(count, (x): string => {
@@ -162,7 +159,9 @@ export default function CircularGauge({
         >
           {display}
         </motion.strong>
-        <motion.span style={{ display: "block", fontSize: 11, color: "#61685e" }}>
+        <motion.span
+          style={{ display: "block", fontSize: 11, color: "#61685e" }}
+        >
           {status}
         </motion.span>
       </div>{" "}

@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useDemoCues } from "../cues";
+import { useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { CalendarDays } from "lucide-react";
 export const info = {
@@ -26,18 +27,18 @@ export default function DateScrubber({
   const reduced = useReducedMotion();
   const duration = active && !reduced ? 0.44 / speed : 0;
   const [day, pick] = useState(3);
-  useEffect(() => {
-    if (!demo || !active || reduced) return;
-    const advance = () => {
-      pick((v) => (v + 1) % 7);
-    };
-    const start = window.setTimeout(advance, 60);
-    const timer = window.setInterval(advance, 780 / speed);
-    return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(start);
-    };
-  }, [active, demo, reduced, speed]);
+  const advance = () => {
+    pick((v) => (v + 1) % 7);
+  };
+  useDemoCues(demo && active && !reduced, speed, 5010, [
+    [170, advance],
+    [990, advance],
+    [1720, advance],
+    [2010, advance],
+    [2330, advance],
+    [3110, advance],
+    [4100, advance],
+  ]);
   const [focused, focus] = useState(false);
   const [held, hold] = useState(false);
   const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];

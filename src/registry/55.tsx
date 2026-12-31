@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect, useId } from "react";
+import { useDemoCues } from "../cues";
+import { useState, useId } from "react";
 import { motion } from "motion/react";
 import { Check } from "lucide-react";
 
@@ -31,18 +32,10 @@ export default function StreakCelebration({
 }: Props = {}) {
   const [step, setStep] = useState(0);
   const next = () => setStep((x) => x + 1);
-  useEffect(() => {
-    if (!demo || !active) return;
-    let interval = 0;
-    const lead = window.setTimeout(() => {
-      next();
-      interval = window.setInterval(next, 1800 / speed);
-    }, 133 / speed);
-    return () => {
-      window.clearTimeout(lead);
-      window.clearInterval(interval);
-    };
-  }, [active, demo, speed]);
+  useDemoCues(active && demo, speed, 3370, [
+    [170, next],
+    [1990, next],
+  ]);
 
   const days = (step % 7) + 3;
   const grad = useId();

@@ -1,5 +1,6 @@
 "use client";
-import { useId, useRef, useState, useEffect, type CSSProperties } from "react";
+import { useDemoCues } from "../cues";
+import { useId, useRef, useState, type CSSProperties } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { Search, X, MapPin, ArrowUpLeft } from "lucide-react";
 export const info = {
@@ -70,20 +71,16 @@ export default function SearchSuggestions({
   const [open, show] = useState(true);
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (!demo || !active || reduced) return;
-    const advance = () => {
-      search((q) => (q === "" ? "Pa" : q === "Pa" ? "Paris" : ""));
-      setIndex(0);
-      show(true);
-    };
-    const start = window.setTimeout(advance, 60);
-    const timer = window.setInterval(advance, 1650 / speed);
-    return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(start);
-    };
-  }, [active, demo, reduced, speed]);
+  const advance = () => {
+    search((q) => (q === "" ? "Pa" : q === "Pa" ? "Paris" : ""));
+    setIndex(0);
+    show(true);
+  };
+  useDemoCues(demo && active && !reduced, speed, 3780, [
+    [185, advance],
+    [1150, advance],
+    [2910, advance],
+  ]);
   const match = query.toLowerCase().trim();
   function highlight(name: string) {
     const i = name.toLowerCase().indexOf(match);

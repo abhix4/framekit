@@ -1,4 +1,5 @@
 "use client";
+import { gestureAt, useGesturePlayback } from "../trajectory";
 import { useState, useRef, useEffect } from "react";
 import {
   animate,
@@ -50,8 +51,12 @@ export default function FloatingDock({
     mass,
   } as const;
   const reveal = (value: number) => {
+    rewind();
     cursor.set(value);
-    if (current === null) {
+    if (
+      current === null ||
+      (pressure.get() < 0.99 && !pressure.isAnimating())
+    ) {
       if (reduced) pressure.jump(1);
       else animate(pressure, 1, spring);
     }
@@ -70,42 +75,38 @@ export default function FloatingDock({
       Math.min(4, ((e.clientX - r.left) / r.width - 0.5) * 5.29 + 2),
     );
   }
-  useEffect(() => {
-    if (!active || !demo || reduced) return;
-    const play = animate(
-      cursor,
-      [0, 0, 0.85, 1.71, 2.18, 3.8, 4, 4, 2.1, 2, 2, 0],
-      {
-        duration: 4.5 / speed,
-        times: [
-          0, 0.06, 0.14, 0.245, 0.33, 0.47, 0.54, 0.62, 0.738, 0.8, 0.92, 1,
-        ],
-        ease: "easeInOut",
-        repeat: Infinity,
-        onUpdate: (v) => point(pressure.get() > 0.35 ? Math.round(v) : null),
-      },
-    );
-    const lift = animate(pressure, [0, 1, 1, 0, 0], {
-      duration: 4.5 / speed,
-      times: [0, 0.06, 0.835, 0.92, 1],
-      repeat: Infinity,
-    });
-    const tick = () => window.setTimeout(() => set(2), 3560 / speed);
-    let timer = tick();
-    const loop = window.setInterval(() => {
-      timer = tick();
-    }, 4500 / speed);
-    return () => {
-      play.stop();
-      lift.stop();
-      clearTimeout(timer);
-      clearInterval(loop);
-      if (pointer.current === null) {
-        point(null);
-        animate(pressure, 0, { duration: 0.18 / speed });
-      }
-    };
-  }, [demo, active, cursor, pressure, reduced, speed]);
+
+  const trace = [
+    [0, 0, 0],
+    [180, 0, 1],
+    [580, 0.85, 1],
+    [1020, 1.71, 1],
+    [1340, 2.18, 1],
+    [1990, 3.8, 1],
+    [2290, 4, 1],
+    [2600, 4, 1],
+    [3110, 2.1, 1],
+    [3350, 2, 1],
+    [3710, 2, 1],
+    [4040, 2, 0],
+    [4230, 0, 0],
+  ];
+  const rewind = useGesturePlayback(
+    active && demo && !reduced,
+    speed,
+    4520,
+    (ms, dt) => {
+      if (pointer.current !== null) return;
+      const v = gestureAt(trace, ms);
+      cursor.set(v);
+      if (pressure.isAnimating()) pressure.stop();
+      pressure.set(gestureAt(trace, ms, 2));
+      const i = pressure.get() > 0.35 ? Math.round(v) : null;
+      if (i !== current) point(i);
+      if (ms >= 3510 && ms - dt < 3510) set(2);
+    },
+  );
+
   const marker = useSpring(opened * 49, spring);
   useEffect(() => {
     marker.set(opened * 49);
@@ -130,10 +131,11 @@ export default function FloatingDock({
         userSelect: "none",
       }}
       onPointerLeave={() => {
-        if (pointer.current === null) hide();
+        if (!demo && pointer.current === null) hide();
       }}
       onPointerMove={(e) => {
         if (
+          !demo &&
           e.isPrimary &&
           (e.pointerType === "mouse" || pointer.current === e.pointerId)
         )

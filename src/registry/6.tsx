@@ -1,11 +1,6 @@
 "use client";
-import {
-  useRef,
-  useState,
-  useEffect,
-  useCallback,
-  type PointerEvent,
-} from "react";
+import { gestureAt, useGesturePlayback } from "../trajectory";
+import { useRef, useState, useEffect, type PointerEvent } from "react";
 import {
   motion,
   animate,
@@ -72,11 +67,16 @@ function pose(turn: number, i: number) {
   const t = turn - whole;
   const slot = index(i - whole);
   const arc = Math.sin(Math.PI * t);
-  const sweep = arc ** 1.45;
+  // Keep travel linear at contact. Only introduce the perspective and
+  // rotating reflection once the top edge starts clearing the other passes.
+  const blend = t * t * (3 - 2 * t);
+  const anticipation = arc * arc;
   const [x, y, angle, size] = rest[slot].map((a, k) => {
     const b = rest[index(slot - 1)][k];
-    const base = a + (b - a) * t;
-    return base + (passing[slot][k] - base) * sweep;
+    const base = a + (b - a) * blend;
+    const rise =
+      k === 0 ? arc : k === 1 ? arc * (0.68 + arc * 0.32) : anticipation;
+    return base + (passing[slot][k] - base) * rise;
   });
   return { x, y, angle, size, tilt: arc * (slot === 0 ? 18 : -12) };
 }
@@ -109,38 +109,76 @@ export default function WalletCardStack({
   const [front, select] = useState(0);
   const reduced = useReducedMotion();
   const skipClick = useRef(false);
-  const settle = useCallback(
-    (goal: number, velocity = 0) => {
-      target.current = goal;
-      select(index(goal));
-      turn.stop();
-      if (reduced) {
-        turn.jump(goal);
-        return;
+  const anchor = useRef<number | null>(null);
+  // A slow inspection, a faster throw and a partial return. No removal or
+  // remount at handoff, and the three-turn loop ends at the starting stack.
+  const path = [
+    [0, 0],
+    [115, 0],
+    [235, 0.062],
+    [462, 0.318],
+    [624, 0.427],
+    [667, 0.459],
+    [770, 0.72],
+    [866, 0.944],
+    [954, 1.012],
+    [1090, 1],
+    [1520, 1],
+    [1650, 1.126],
+    [1810, 1.62],
+    [1940, 1.95],
+    [2020, 2.015],
+    [2160, 2],
+    [2480, 2],
+    [2640, 1.851],
+    [2750, 1.817],
+    [2880, 1.96],
+    [3010, 2],
+    [3360, 2],
+    [3550, 2.18],
+    [3770, 2.54],
+    [3920, 2.93],
+    [4030, 3.012],
+    [4160, 3],
+  ];
+  const rewind = useGesturePlayback(
+    demo && active && !reduced,
+    speed,
+    4700,
+    (ms, dt) => {
+      if (pressed.current) return;
+      if (anchor.current === null) {
+        anchor.current = target.current;
+        turn.stop();
+      } else if (ms < dt) anchor.current += 3;
+      const next = anchor.current + gestureAt(path, ms);
+      turn.set(next);
+      if (target.current !== Math.round(next)) {
+        target.current = Math.round(next);
+        select(index(target.current));
       }
-      const rate = speed * 0.52;
-      animate(turn, goal, {
-        type: "spring",
-        stiffness: stiffness * rate ** 2,
-        damping: damping * rate,
-        mass,
-        velocity: Math.max(-3, Math.min(3, velocity)),
-        restSpeed: 0.009,
-        restDelta: 0.0006,
-      });
     },
-    [turn, reduced, speed, stiffness, damping, mass],
   );
-  useEffect(() => {
-    if (!demo || !active || reduced) return;
-    let timer = 0;
-    const advance = () => {
-      if (!pressed.current) settle(target.current + 1);
-      timer = window.setTimeout(advance, 2050 / speed);
-    };
-    timer = window.setTimeout(advance, 310 / speed);
-    return () => window.clearTimeout(timer);
-  }, [active, demo, speed, reduced, settle]);
+  function settle(goal: number, velocity = 0) {
+    anchor.current = null;
+    rewind();
+    target.current = goal;
+    select(index(goal));
+    turn.stop();
+    if (reduced) {
+      turn.jump(goal);
+      return;
+    }
+    animate(turn, goal, {
+      type: "spring",
+      stiffness: stiffness * speed ** 2,
+      damping: damping * speed,
+      mass,
+      velocity: Math.max(-3.5, Math.min(3.5, velocity)),
+      restSpeed: 0.009,
+      restDelta: 0.0006,
+    });
+  }
   useEffect(() => () => turn.stop(), [turn]);
   function grab(e: PointerEvent<HTMLDivElement>) {
     if (e.button !== 0 || !e.isPrimary || pressed.current) return;
@@ -177,11 +215,14 @@ export default function WalletCardStack({
     }
     if (g.vertical) return;
     const dt = e.timeStamp - g.time;
-    if (dt > 0) g.velocity = ((dx - g.last) * 1000) / Math.max(8, dt);
+    if (dt > 0) {
+      const instant = ((dx - g.last) * 1000) / Math.max(4, dt);
+      g.velocity += (instant - g.velocity) * (1 - Math.exp(-dt / 29));
+    }
     g.time = e.timeStamp;
     g.last = dx;
     // Rubber-band at the end of a single card, with no jump on reversal.
-    if (!reduced) turn.set(g.origin + 0.92 * Math.tanh(dx / 128));
+    if (!reduced) turn.set(g.origin + 0.83 * Math.tanh(dx / 143));
   }
   function release(e: PointerEvent<HTMLDivElement>, cancel = false) {
     const g = pressed.current;
@@ -190,16 +231,22 @@ export default function WalletCardStack({
     pressed.current = null;
     skipClick.current = g.moved || cancel;
     if (cancel || !g.moved || g.vertical) {
-      settle(target.current);
+      if (cancel || g.vertical) settle(target.current);
       return;
     }
     const v = e.timeStamp - g.time > 65 ? 0 : g.velocity;
     const flick = Math.abs(v) > 510 && Math.abs(g.last) > 12 && v * g.last > 0;
-    const taken = Math.abs(g.last) > threshold || flick;
-    settle(
-      taken ? Math.round(g.origin) + Math.sign(g.last) : Math.round(g.origin),
-      v / 128,
-    );
+    // A fast reversal may turn back before the finger crosses the
+    // initial press. An interrupted half-turn must never skip a card.
+    const reversed = Math.abs(v) > 460 && v * g.last < 0;
+    const taken = !reversed && (Math.abs(g.last) > threshold || flick);
+    const retreat = Math.round(g.origin);
+    const next =
+      g.last > 0
+        ? Math.floor(g.origin + 0.05) + 1
+        : Math.ceil(g.origin - 0.05) - 1;
+    const slope = (0.83 / 143) * (1 - Math.tanh(g.last / 143) ** 2);
+    settle(taken ? next : retreat, v * slope);
   }
   return (
     <div

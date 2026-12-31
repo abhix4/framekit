@@ -1,5 +1,6 @@
 "use client";
-import { useRef, useState, useEffect } from "react";
+import { useDemoCues } from "../cues";
+import { useRef, useState } from "react";
 import { motion } from "motion/react";
 import { Pin } from "lucide-react";
 
@@ -32,18 +33,10 @@ export default function DraggableCard({
   const dragged = useRef(false);
   const [step, setStep] = useState(0);
   const next = () => setStep((x) => x + 1);
-  useEffect(() => {
-    if (!demo || !active) return;
-    let interval = 0;
-    const lead = window.setTimeout(() => {
-      next();
-      interval = window.setInterval(next, 1640 / speed);
-    }, 133 / speed);
-    return () => {
-      window.clearTimeout(lead);
-      window.clearInterval(interval);
-    };
-  }, [active, demo, speed]);
+  useDemoCues(active && demo, speed, 2920, [
+    [160, next],
+    [1820, next],
+  ]);
 
   const [dragging, toggle] = useState(false);
   const offset = step % 2 === 0 || dragging ? 0 : 1;

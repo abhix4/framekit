@@ -1,5 +1,6 @@
 "use client";
-import { useState, useRef, useEffect, type PointerEvent } from "react";
+import { gestureAt, useGesturePlayback } from "../trajectory";
+import { useState, useRef, type PointerEvent } from "react";
 import {
   motion,
   animate,
@@ -187,65 +188,75 @@ export default function SwipeReactionPicker({
         velocity: Math.max(-390, Math.min(390, x.getVelocity())),
       });
   }
-  useEffect(() => {
-    if (!active || !demo || reduced) return;
-    const opening = Math.max(56, threshold + 7);
-    const path = [
-      [0, 0],
-      [0.11, 0],
-      [0.185, 0.33],
-      [0.27, 0.56],
-      [0.35, 0.78],
-      [0.43, 0.87],
-      [0.59, 0.94],
-      [0.76, 1],
-      [1.1, 1],
-      [1.18, 0.91],
-      [1.27, 0.74],
-      [1.35, 0.41],
-      [1.42, 0],
-      [1.46, 0],
-      [1.55, -0.45],
-      [1.6, -0.65],
-      [1.68, -0.91],
-      [1.78, -1.02],
-      [1.93, -1.1],
-      [2.18, -1.07],
-      [2.27, -1],
-      [2.35, -0.85],
-      [2.46, -0.29],
-      [2.53, 0],
-      [3.6, 0],
-    ];
-    const play = animate(
-      x,
-      path.map(([, v]) => v * opening),
-      {
-        duration: 3.6 / speed,
-        times: path.map(([t]) => t / 3.6),
-        ease: "linear",
-        repeat: Infinity,
-      },
-    );
-    const script = () => [
-      window.setTimeout(() => share(true), 1420 / speed),
-      window.setTimeout(() => like(true), 2530 / speed),
-      window.setTimeout(() => {
-        share(false);
-        like(false);
-      }, 3310 / speed),
-    ];
-    let timers = script();
-    const loop = window.setInterval(() => {
-      timers = script();
-    }, 3600 / speed);
-    return () => {
-      play.stop();
-      timers.forEach(clearTimeout);
-      clearInterval(loop);
-      if (!start.current) animate(x, 0, { duration: 0.18 / speed });
-    };
-  }, [active, demo, reduced, speed, x, threshold]);
+
+  // X reference, frames 105–420. Track the post text (native pixels)
+  // rather than the icon. Both swipes cross zero without coming to rest.
+  const swipe = [
+    [105, 0],
+    [110, 0],
+    [112, 8],
+    [116, 38],
+    [120, 66],
+    [126, 108],
+    [130, 134],
+    [134, 142],
+    [144, 154],
+    [152, 162],
+    [166, 164],
+    [174, 164],
+    [180, 144],
+    [184, 124],
+    [188, 84],
+    [194, 6],
+    [200, -60],
+    [206, -126],
+    [210, -148],
+    [216, -164],
+    [224, -178],
+    [232, -182],
+    [242, -184],
+    [246, -172],
+    [250, -124],
+    [254, -56],
+    [258, -8],
+    [261, 0],
+    [296, 0],
+    [300, 60],
+    [304, 96],
+    [312, 138],
+    [320, 158],
+    [326, 166],
+    [336, 166],
+    [342, 154],
+    [346, 138],
+    [352, 66],
+    [356, 24],
+    [362, -22],
+    [370, -74],
+    [378, -126],
+    [382, -144],
+    [388, -162],
+    [396, -176],
+    [402, -178],
+    [406, -164],
+    [410, -114],
+    [414, -48],
+    [418, -6],
+    [420, 0],
+  ];
+  const rewind = useGesturePlayback(
+    active && demo && !reduced,
+    speed,
+    6000,
+    (ms) => {
+      if (start.current) return;
+      if (x.isAnimating()) x.stop();
+      const frame = 105 + ms * 0.06;
+      const artScale = Math.max(284 / 800, (threshold + 5) / 164);
+      x.set(gestureAt(swipe, frame) * artScale);
+    },
+  );
+
   return (
     <div
       style={{
@@ -283,6 +294,7 @@ export default function SwipeReactionPicker({
             (e.target as Element).closest("button")
           )
             return;
+          rewind();
           x.stop();
           start.current = {
             id: e.pointerId,
@@ -388,7 +400,11 @@ export default function SwipeReactionPicker({
                 key={i}
                 aria-pressed={on}
                 aria-label={i ? "Like" : "Share"}
-                onClick={() => toggle(i ? -1 : 1)}
+                onClick={() => {
+                  rewind();
+                  toggle(i ? -1 : 1);
+                  animate(x, 0, { duration: reduced ? 0 : 0.22 / speed });
+                }}
                 whileTap={{ scale: 0.88 }}
                 style={{
                   ...row,

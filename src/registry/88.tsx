@@ -1,5 +1,6 @@
 "use client";
-import { useRef, useState, useEffect } from "react";
+import { useDemoCues } from "../cues";
+import { useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { GripVertical } from "lucide-react";
 export const info = {
@@ -31,18 +32,13 @@ export default function RangeSelector({
   const drag = useRef<number | null>(null);
   const baseline = useRef(range);
   const [tracking, setTracking] = useState<number | null>(null);
-  useEffect(() => {
-    if (!demo || !active || reduced) return;
-    const advance = () => {
-      update((v) => (v[0] === 120 ? [210, 410] : [120, 370]));
-    };
-    const start = window.setTimeout(advance, 60);
-    const timer = window.setInterval(advance, 1650 / speed);
-    return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(start);
-    };
-  }, [active, demo, reduced, speed]);
+  const advance = () => {
+    update((v) => (v[0] === 120 ? [210, 410] : [120, 370]));
+  };
+  useDemoCues(demo && active && !reduced, speed, 3200, [
+    [230, advance],
+    [1870, advance],
+  ]);
   const adjust = (i: number, value: number) => {
     const n = Math.round(value / 10) * 10;
     update(([low, high]) =>

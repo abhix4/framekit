@@ -1,4 +1,5 @@
 "use client";
+import { useDemoCues } from "../cues";
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Link2, Check } from "lucide-react";
@@ -31,18 +32,10 @@ export default function AnimatedToast({
 }: Props = {}) {
   const [step, setStep] = useState(0);
   const next = () => setStep((x) => x + 1);
-  useEffect(() => {
-    if (!demo || !active) return;
-    let interval = 0;
-    const lead = window.setTimeout(() => {
-      next();
-      interval = window.setInterval(next, 2800 / speed);
-    }, 133 / speed);
-    return () => {
-      window.clearTimeout(lead);
-      window.clearInterval(interval);
-    };
-  }, [active, demo, speed]);
+  useDemoCues(active && demo, speed, 4990, [
+    [130, next],
+    [2690, next],
+  ]);
 
   const [hidden, setHidden] = useState(0);
   const show = step > hidden;

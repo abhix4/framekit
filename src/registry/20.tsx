@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useDemoCues } from "../cues";
+import { useState } from "react";
 import { motion } from "motion/react";
 import { PanelLeft, Inbox, SquareStack, Settings2 } from "lucide-react";
 
@@ -57,30 +58,18 @@ export default function ElasticSidebar({
 
   const [open, show] = useState(true),
     [selected, set] = useState(0);
-  useEffect(() => {
-    if (!active || !demo) return;
-    const sequence = [
-      [230, () => show(false)],
-      [1040, () => show(true)],
-      [1720, () => set(1)],
-      [
-        2800,
-        () => {
-          set(0);
-        },
-      ],
-    ] as [number, () => void][];
-    const play = () =>
-      sequence.map(([time, run]) => window.setTimeout(run, time / speed));
-    let timers = play();
-    const loop = window.setInterval(() => {
-      timers = play();
-    }, 3650 / speed);
-    return () => {
-      clearInterval(loop);
-      timers.forEach(clearTimeout);
-    };
-  }, [active, demo, speed]);
+  const sequence = [
+    [230, () => show(false)],
+    [1040, () => show(true)],
+    [1720, () => set(1)],
+    [
+      2800,
+      () => {
+        set(0);
+      },
+    ],
+  ] as [number, () => void][];
+  useDemoCues(active && demo, speed, 3620, sequence);
 
   return (
     <motion.div

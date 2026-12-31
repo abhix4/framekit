@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect, type CSSProperties } from "react";
+import { useDemoCues } from "../cues";
+import { useState, type CSSProperties } from "react";
 import { motion, useReducedMotion } from "motion/react";
 export const info = {
   hint: "Choose a day",
@@ -37,18 +38,16 @@ export default function Heatmap({
   const reduced = useReducedMotion();
   const duration = active && !reduced ? 0.44 / speed : 0;
   const [day, setDay] = useState(89);
-  useEffect(() => {
-    if (!demo || !active || reduced) return;
-    const advance = () => {
-      setDay((v) => (v + 9) % 112);
-    };
-    const start = window.setTimeout(advance, 60);
-    const timer = window.setInterval(advance, 780 / speed);
-    return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(start);
-    };
-  }, [active, demo, reduced, speed]);
+  const advance = () => {
+    setDay((v) => (v + 9) % 112);
+  };
+  useDemoCues(demo && active && !reduced, speed, 3650, [
+    [160, advance],
+    [800, advance],
+    [1280, advance],
+    [1640, advance],
+    [2390, advance],
+  ]);
   const [tracking, track] = useState(false);
   const selected = new Date(2025, 3, 6 + day);
   return (

@@ -1,11 +1,7 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
-import {
-  motion,
-  animate,
-  useReducedMotion,
-  useMotionValue,
-} from "motion/react";
+import { gestureAt, useGesturePlayback } from "../trajectory";
+import { useState, useRef } from "react";
+import { motion, useReducedMotion, useMotionValue } from "motion/react";
 import { GripVertical, AudioLines } from "lucide-react";
 
 export const info = {
@@ -62,8 +58,7 @@ export default function DragToReorder({
   } as const;
 
   const [order, set] = useState([0, 1, 2]);
-  const [held, grab] = useState(-1),
-    [delta, offset] = useState(0);
+  const [held, grab] = useState(-1);
   const origin = useRef({ y: 0, index: 0, pointer: -1 });
   const track = useMotionValue(0);
   const reduced = useReducedMotion();
@@ -77,51 +72,40 @@ export default function DragToReorder({
   const finish = () => {
     origin.current.pointer = -1;
     grab(-1);
-    offset(0);
   };
 
-  useEffect(() => {
-    if (!active || !demo || reduced) return;
-    let prev = -1;
-    const action = animate(
-      track,
-      [0, 0, 11, 46, 56, 103, 106, 104, 104, 104, 72, 43, 0, 0, 0],
-      {
-        duration: 3.85 / speed,
-        times: [
-          0, 0.06, 0.125, 0.197, 0.265, 0.35, 0.38, 0.41, 0.537, 0.6, 0.655,
-          0.738, 0.823, 0.87, 1,
-        ],
-        ease: "easeInOut",
-        repeat: Infinity,
-        onUpdate: (y) => {
-          const dest = Math.round(y / 52);
-          if (dest !== prev) {
-            swap(0, dest);
-            prev = dest;
-          }
-          offset(y - 52 * dest);
-        },
-      },
-    );
-    const script = () =>
-      [90, 1570, 2110, 3270].map((t, i) =>
-        window.setTimeout(() => grab(i % 2 === 0 ? 0 : -1), t / speed),
-      );
-    let timers = script();
-    const loop = window.setInterval(() => {
-      timers = script();
-    }, 3850 / speed);
-    return () => {
-      action.stop();
-      clearInterval(loop);
-      timers.forEach(clearTimeout);
-      if (origin.current.pointer === -1) {
-        grab(-1);
-        offset(0);
-      }
-    };
-  }, [active, demo, reduced, speed, track]);
+  const route = [
+    [0, 0],
+    [222, 0],
+    [463, 11],
+    [791, 46],
+    [993, 56],
+    [1330, 103],
+    [1430, 106],
+    [1570, 104],
+    [2300, 104],
+    [2510, 72],
+    [2720, 43],
+    [3060, 0],
+    [3160, -1.3],
+    [3270, 0],
+  ];
+  const rewind = useGesturePlayback(
+    active && demo && !reduced,
+    speed,
+    3880,
+    (t) => {
+      if (origin.current.pointer !== -1) return;
+      const pos = gestureAt(route, t);
+      const dest = Math.round(pos / 52);
+      if (order.indexOf(0) !== dest) swap(0, dest);
+      const selected =
+        (t >= 90 && t < 1570) || (t >= 2110 && t < 3270) ? 0 : -1;
+      if (held !== selected) grab(selected);
+      track.set(pos);
+    },
+  );
+
   function update(e: React.PointerEvent<HTMLDivElement>) {
     if (held < 0 || origin.current.pointer !== e.pointerId) return;
     const id = held;
@@ -133,7 +117,7 @@ export default function DragToReorder({
     const bounded = Math.min(104, Math.max(0, raw));
     const dest = Math.round(bounded / 52);
     if (i !== dest) swap(id, dest);
-    offset(bounded - 52 * dest + 16 * Math.tanh((raw - bounded) / 32));
+    track.set(bounded + 16 * Math.tanh((raw - bounded) / 32));
   }
   function cancel(e: React.PointerEvent<HTMLDivElement>) {
     if (origin.current.pointer !== e.pointerId) return;
@@ -165,15 +149,24 @@ export default function DragToReorder({
           }}
           onPointerDown={(e) => {
             if (!e.isPrimary || e.button !== 0) return;
-            origin.current = { y: e.clientY, index: i, pointer: e.pointerId };
-            offset(0);
+            rewind();
+            const current = held === id ? track.get() : i * 52;
+            const unit =
+              e.currentTarget.parentElement!.getBoundingClientRect().height /
+              180;
+            origin.current = {
+              y: e.clientY - (current - i * 52) * unit,
+              index: i,
+              pointer: e.pointerId,
+            };
+            track.set(current);
             grab(id);
             e.currentTarget.parentElement?.setPointerCapture(e.pointerId);
           }}
           initial={false}
           animate={{
             scale: id === held ? 1.04 : 1,
-            y: i * 52 + (held === id ? delta : 0),
+            ...(held === id ? {} : { y: i * 52 }),
             boxShadow: id === held ? "0 8px 18px #13132424" : "0 0 0 #0000",
           }}
           transition={
@@ -186,6 +179,7 @@ export default function DragToReorder({
           style={{
             ...action,
             ...row,
+            ...(held === id ? { y: track } : {}),
             padding: "0 11px",
             background: "#fff",
             gap: 11,

@@ -1,5 +1,6 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { useDemoCues } from "../cues";
+import { useState, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 
 export const info = {
@@ -68,30 +69,18 @@ export default function SegmentedControl({
     move(null);
   };
   const periods = ["Monthly", "Annual", "Lifetime"];
-  useEffect(() => {
-    if (!active || !demo) return;
-    const sequence = [
-      [280, () => set(0)],
-      [860, () => set(1)],
-      [1570, () => set(2)],
-      [
-        2800,
-        () => {
-          set(1);
-        },
-      ],
-    ] as [number, () => void][];
-    const play = () =>
-      sequence.map(([time, run]) => window.setTimeout(run, time / speed));
-    let timers = play();
-    const loop = window.setInterval(() => {
-      timers = play();
-    }, 3650 / speed);
-    return () => {
-      clearInterval(loop);
-      timers.forEach(clearTimeout);
-    };
-  }, [active, demo, speed]);
+  const sequence = [
+    [280, () => set(0)],
+    [860, () => set(1)],
+    [1570, () => set(2)],
+    [
+      2800,
+      () => {
+        set(1);
+      },
+    ],
+  ] as [number, () => void][];
+  useDemoCues(active && demo, speed, 3660, sequence);
 
   return (
     <div style={{ ...panel, padding: 13, width: 256, textAlign: "center" }}>

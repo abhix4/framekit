@@ -1,5 +1,6 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { gestureAt, useGesturePlayback } from "../trajectory";
+import { useState, useRef } from "react";
 import {
   animate,
   motion,
@@ -66,27 +67,38 @@ export default function ElasticSlider({
     if (reduced) x.jump(target);
     else animate(x, target, spring);
   };
-  useEffect(() => {
-    if (!active || !demo || reduced) return;
-    const action = animate(
-      x,
-      [62, 82, 133, 134, 97, 100, 100, 24, -25, -32, 2, 0, 0, 60, 62, 62],
-      {
-        duration: 4.4 / speed,
-        times: [
-          0, 0.085, 0.18, 0.25, 0.315, 0.36, 0.42, 0.545, 0.62, 0.67, 0.718,
-          0.775, 0.815, 0.895, 0.94, 1,
-        ],
-        ease: "easeInOut",
-        repeat: Infinity,
-      },
-    );
-    return () => {
-      action.stop();
-      if (!pointer.current)
-        animate(x, clamp(x.get()), { duration: 0.1 / speed });
-    };
-  }, [active, demo, speed, reduced, x]);
+
+  const path = [
+    [0, 62],
+    [360, 82],
+    [800, 133],
+    [1080, 134],
+    [1380, 97],
+    [1540, 100],
+    [1760, 100],
+    [2310, 24],
+    [2740, -25],
+    [2920, -32],
+    [3160, 2],
+    [3410, 0],
+    [3570, 0],
+    [3950, 60],
+    [4160, 62],
+  ];
+  const rewind = useGesturePlayback(
+    active && demo && !reduced,
+    speed,
+    4600,
+    (ms) => {
+      if (pointer.current) return;
+      if (x.isAnimating()) x.stop();
+      x.set(gestureAt(path, ms));
+      const down =
+        ms < 1080 || (ms >= 1700 && ms < 2920) || (ms >= 3530 && ms < 4130);
+      if (down !== drag) hold(down);
+    },
+  );
+
   return (
     <div
       style={{
@@ -140,6 +152,8 @@ export default function ElasticSlider({
           };
           if (e.key in keys) {
             e.preventDefault();
+            rewind();
+            hold(false);
             x.jump(clamp(keys[e.key]));
           }
         }}
@@ -147,6 +161,7 @@ export default function ElasticSlider({
           if (e.button !== 0 || !e.isPrimary) return;
           pointer.current = { id: e.pointerId, before: level };
           hold(true);
+          rewind();
           x.stop();
           x.set(move(e));
           e.currentTarget.setPointerCapture(e.pointerId);

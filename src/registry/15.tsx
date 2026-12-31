@@ -1,5 +1,6 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { gestureAt, useGesturePlayback } from "../trajectory";
+import { useState, useRef } from "react";
 import {
   animate,
   motion,
@@ -63,6 +64,7 @@ export default function SwipeToConfirm({
   const chevron = useTransform(x, [max * 0.48, max * 0.73], [0.7, 0]);
   useMotionValueEvent(x, "change", (v) => arm(v >= threshold));
   function settle(ok: boolean) {
+    rewind();
     pointer.current = null;
     press(false);
     finish(ok);
@@ -81,58 +83,39 @@ export default function SwipeToConfirm({
     x.set(Math.min(max, Math.max(0, p.offset + delta)));
     return delta;
   }
-  useEffect(() => {
-    if (!active || !demo || reduced) return;
-    const path = animate(
-      x,
-      [
-        0,
-        0,
-        max * 0.16,
-        max * 0.4,
-        max * 0.46,
-        max * 0.38,
-        max * 0.52,
-        max * 0.96,
-        max,
-        max,
-        max,
-        0,
-        0,
-      ],
-      {
-        duration: 3.75 / speed,
-        times: [
-          0, 0.032, 0.099, 0.188, 0.226, 0.294, 0.342, 0.444, 0.495, 0.72,
-          0.747, 0.884, 1,
-        ],
-        repeat: Infinity,
-        ease: "easeInOut",
-      },
-    );
-    const script = () => [
-      window.setTimeout(() => press(true), 60 / speed),
-      window.setTimeout(() => {
-        finish(true);
-        press(false);
-      }, 1750 / speed),
-      window.setTimeout(() => finish(false), 2800 / speed),
-    ];
-    let timers = script();
-    const loop = window.setInterval(() => {
-      timers = script();
-    }, 3750 / speed);
-    return () => {
-      path.stop();
-      timers.forEach(clearTimeout);
-      clearInterval(loop);
-      if (!pointer.current) {
-        press(false);
-        finish(false);
-        animate(x, 0, { duration: 0.23 / speed });
-      }
-    };
-  }, [active, demo, reduced, speed, x]);
+
+  const path = [
+    [0, 0],
+    [125, 0],
+    [310, 0.12],
+    [510, 0.37],
+    [698, 0.46],
+    [780, 0.45],
+    [1040, 0.38],
+    [1210, 0.44],
+    [1430, 0.74],
+    [1630, 0.966],
+    [1720, 1],
+    [2760, 1],
+    [2880, 0.57],
+    [3060, 0.04],
+    [3250, 0],
+  ];
+  const rewind = useGesturePlayback(
+    active && demo && !reduced,
+    speed,
+    3710,
+    (ms) => {
+      if (pointer.current) return;
+      if (x.isAnimating()) x.stop();
+      const contact = ms >= 65 && ms < 1720;
+      const complete = ms >= 1720 && ms < 2760;
+      if (contact !== pressed) press(contact);
+      if (complete !== done) finish(complete);
+      x.set(max * gestureAt(path, ms));
+    },
+  );
+
   return (
     <div
       style={{
@@ -178,6 +161,7 @@ export default function SwipeToConfirm({
             !(e.target as Element).closest("button")
           )
             return;
+          rewind();
           x.stop();
           pointer.current = {
             id: e.pointerId,

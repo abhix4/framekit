@@ -1,4 +1,5 @@
 "use client";
+import { useDemoCues } from "../cues";
 import {
   useRef,
   useState,
@@ -46,18 +47,16 @@ export default function RollingNumbers({
   const reduced = useReducedMotion();
   const duration = active && !reduced ? 0.44 / speed : 0;
   const [count, setCount] = useState(1298);
-  useEffect(() => {
-    if (!demo || !active || reduced) return;
-    const advance = () => {
-      setCount((v) => (v >= 1302 ? 1298 : v + 1));
-    };
-    const start = window.setTimeout(advance, 60);
-    const timer = window.setInterval(advance, 785 / speed);
-    return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(start);
-    };
-  }, [active, demo, reduced, speed]);
+  const advance = () => {
+    setCount((v) => (v >= 1302 ? 1298 : v + 1));
+  };
+  useDemoCues(demo && active && !reduced, speed, 2700, [
+    [110, advance],
+    [610, advance],
+    [980, advance],
+    [1400, advance],
+    [2090, advance],
+  ]);
   const repeat = useRef(0);
   const repeated = useRef(false);
   const stop = () => window.clearTimeout(repeat.current);

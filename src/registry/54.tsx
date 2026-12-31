@@ -1,4 +1,5 @@
 "use client";
+import { useDemoCues } from "../cues";
 import { useState, useEffect } from "react";
 import { motion } from "motion/react";
 import { ArrowRight, CircleAlert, RotateCcw } from "lucide-react";
@@ -31,18 +32,10 @@ export default function ErrorShake({
 }: Props = {}) {
   const [step, setStep] = useState(0);
   const next = () => setStep((x) => x + 1);
-  useEffect(() => {
-    if (!demo || !active) return;
-    let interval = 0;
-    const lead = window.setTimeout(() => {
-      next();
-      interval = window.setInterval(next, 2850 / speed);
-    }, 133 / speed);
-    return () => {
-      window.clearTimeout(lead);
-      window.clearInterval(interval);
-    };
-  }, [active, demo, speed]);
+  useDemoCues(active && demo, speed, 5310, [
+    [130, next],
+    [2760, next],
+  ]);
 
   const [dismissed, setDismissed] = useState(0);
   const error = step > dismissed;

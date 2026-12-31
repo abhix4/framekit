@@ -1,7 +1,7 @@
 "use client";
+import { gestureAt, useGesturePlayback } from "../trajectory";
 import {
   useState,
-  useEffect,
   useCallback,
   useRef,
   type PointerEvent,
@@ -69,7 +69,7 @@ export default function SheetTransition({
     t: number;
     moved: boolean;
   } | null>(null);
-  const show = useCallback(
+  const settle = useCallback(
     (next: boolean, velocity = 0) => {
       target.current = next;
       setOpen(next);
@@ -95,16 +95,58 @@ export default function SheetTransition({
     },
     [y, duration, ease, speed],
   );
-  useEffect(() => {
-    if (!demo || !active || reduced) return;
-    const step = () => show(!target.current);
-    const start = window.setTimeout(step, 90 / speed);
-    const loop = window.setInterval(step, 2110 / speed);
-    return () => {
-      clearTimeout(start);
-      clearInterval(loop);
-    };
-  }, [demo, active, speed, reduced, show]);
+
+  // Present, catch the sheet on a shallow pull, release, then sweep it off.
+  const script = [
+    [0, 154],
+    [115, 154],
+    [205, 96],
+    [326, 22],
+    [510, -1.5],
+    [610, 0],
+    [1110, 0],
+    [1280, 17],
+    [1420, 29],
+    [1480, 27],
+    [1630, 2],
+    [1740, -0.7],
+    [1890, 0],
+    [2300, 0],
+    [2440, 30],
+    [2580, 107],
+    [2700, 154],
+  ];
+  const entry = useRef<number | null>(null);
+  const rewind = useGesturePlayback(
+    demo && active && !reduced,
+    speed,
+    3470,
+    (t, dt) => {
+      if (hand.current) return;
+      if (entry.current === null) {
+        y.stop();
+        entry.current = y.get();
+      } else if (t < dt) entry.current = 154;
+      const start = entry.current;
+      const frame = gestureAt(script, t);
+      const position =
+        t < 510 ? frame + (start - 154) * Math.max(0, frame / 154) : frame;
+      y.set(position);
+      if (target.current !== position < 153) {
+        target.current = position < 153;
+        setOpen(target.current);
+      }
+    },
+  );
+  function takeOver() {
+    entry.current = null;
+    rewind();
+  }
+
+  function show(value: boolean, velocity = 0) {
+    takeOver();
+    settle(value, velocity);
+  }
   function end(e: PointerEvent<HTMLDivElement>, cancelled = false) {
     const p = hand.current;
     if (!p || p.id !== e.pointerId) return;
@@ -215,6 +257,7 @@ export default function SheetTransition({
           const element =
             (e.target as HTMLElement).closest("button") || e.currentTarget;
           element.setPointerCapture(e.pointerId);
+          takeOver();
           y.stop();
           hand.current = {
             id: e.pointerId,

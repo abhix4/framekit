@@ -1,7 +1,7 @@
 "use client";
+import { gestureAt, useGesturePlayback } from "../trajectory";
 import {
   useState,
-  useEffect,
   useRef,
   useCallback,
   type PointerEvent,
@@ -69,8 +69,11 @@ export default function MorphingModal({
     y: number;
     scale: number;
     moved: boolean;
+    lastY: number;
+    lastTime: number;
+    velocity: number;
   } | null>(null);
-  const set = useCallback(
+  const settle = useCallback(
     (value: boolean) => {
       show(value);
       next.current = value;
@@ -84,21 +87,59 @@ export default function MorphingModal({
     },
     [duration, ease, phase],
   );
-  useEffect(() => {
-    if (!active || !demo || reduced) return;
-    const step = () => set(!next.current);
-    const start = setTimeout(step, 110 / speed),
-      loop = setInterval(step, 1900 / speed);
-    return () => {
-      clearTimeout(start);
-      clearInterval(loop);
-    };
-  }, [active, demo, reduced, set, speed]);
+
+  const script = [
+    [0, 0],
+    [100, 0],
+    [242, 0.24],
+    [405, 0.82],
+    [565, 1],
+    [1730, 1],
+    [1850, 0.91],
+    [1990, 0.76],
+    [2060, 0.78],
+    [2210, 0.994],
+    [2340, 1],
+    [2850, 1],
+    [3020, 0.71],
+    [3180, 0.083],
+    [3330, 0],
+  ];
+  const entry = useRef<number | null>(null);
+  const rewind = useGesturePlayback(
+    demo && active && !reduced,
+    speed,
+    4040,
+    (t, dt) => {
+      if (hand.current) return;
+      if (entry.current === null) {
+        phase.stop();
+        entry.current = phase.get();
+      } else if (t < dt) entry.current = 0;
+      const value = gestureAt(script, t);
+      const position =
+        t < 625 ? value + entry.current * Math.max(0, 1 - value) : value;
+      phase.set(position);
+      if (next.current !== position >= 0.5) {
+        next.current = position >= 0.5;
+        show(next.current);
+      }
+    },
+  );
+  function set(value: boolean) {
+    entry.current = null;
+    rewind();
+    settle(value);
+  }
   function end(e: PointerEvent<HTMLButtonElement>, cancel = false) {
     const p = hand.current;
     if (!p || p.id !== e.pointerId) return;
     hand.current = null;
-    set(cancel ? open : !p.moved ? !open : phase.get() > 0.5);
+    const projection =
+      e.timeStamp - p.lastTime > 76
+        ? 0
+        : Math.max(-0.43, Math.min(0.43, p.velocity * 1.36));
+    set(cancel ? open : !p.moved ? !open : phase.get() + projection > 0.5);
   }
   return (
     <motion.button
@@ -126,6 +167,9 @@ export default function MorphingModal({
             e.currentTarget.offsetWidth /
             e.currentTarget.getBoundingClientRect().width,
           y: e.clientY,
+          lastY: e.clientY,
+          lastTime: e.timeStamp,
+          velocity: 0,
           moved: false,
         };
       }}
@@ -134,6 +178,12 @@ export default function MorphingModal({
         if (!p || p.id !== e.pointerId) return;
         const distance = (p.y - e.clientY) * p.scale;
         if (!p.moved && Math.abs(distance) < 4) return;
+        const dt = Math.max(4, e.timeStamp - p.lastTime);
+        p.velocity +=
+          (((p.lastY - e.clientY) * p.scale) / dt - p.velocity) *
+          (1 - Math.exp(-dt / 30));
+        p.lastY = e.clientY;
+        p.lastTime = e.timeStamp;
         p.moved = true;
         phase.set(Math.max(0, Math.min(1, p.initial + distance / 70)));
       }}

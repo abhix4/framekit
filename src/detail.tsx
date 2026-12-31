@@ -548,6 +548,7 @@ function Inspector({
                 accent={params.accent}
                 speed={params.speed}
                 large
+                inPhone={device === 2}
                 fullscreen={full}
                 zoom={zoom}
                 background={bg}

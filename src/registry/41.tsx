@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect, useId } from "react";
+import { useDemoCues } from "../cues";
+import { useState, useId } from "react";
 import { motion } from "motion/react";
 
 export const info = {
@@ -23,18 +24,10 @@ export default function SkeletonReveal({
 }: Props = {}) {
   const [step, setStep] = useState(0);
   const next = () => setStep((x) => x + 1);
-  useEffect(() => {
-    if (!demo || !active) return;
-    let interval = 0;
-    const lead = window.setTimeout(() => {
-      next();
-      interval = window.setInterval(next, 2100 / speed);
-    }, 470 / speed);
-    return () => {
-      window.clearTimeout(lead);
-      window.clearInterval(interval);
-    };
-  }, [active, demo, speed]);
+  useDemoCues(active && demo, speed, 3670, [
+    [155, next],
+    [2310, next],
+  ]);
 
   const ready = step % 2 !== 0;
   const id = useId();

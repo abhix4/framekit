@@ -1,4 +1,5 @@
 "use client";
+import { useDemoCues } from "../cues";
 import { useState, useEffect, useRef, type PointerEvent } from "react";
 import {
   AnimatePresence,
@@ -70,16 +71,14 @@ export default function AnimatedDonut({
   const amount = useMotionValue(100);
   const readout = useTransform(amount, (x) => String(Math.round(x)));
   const colors = [accent, "#ff8b0e", "#24b752", "#ff3468"];
-  useEffect(() => {
-    if (!duration || !demo) return;
-    const advance = () => choose((i) => (i === 3 ? -1 : i + 1));
-    const lead = window.setTimeout(advance, 100);
-    const repeat = window.setInterval(advance, 1260 / speed);
-    return () => {
-      clearTimeout(lead);
-      clearInterval(repeat);
-    };
-  }, [demo, duration, speed]);
+  const advance = () => choose((i) => (i === 3 ? -1 : i + 1));
+  useDemoCues(demo && !!duration, speed, 5880, [
+    [175, advance],
+    [1410, advance],
+    [2520, advance],
+    [3610, advance],
+    [4730, advance],
+  ]);
   useEffect(() => {
     const animation = animate(amount, amounts[part] ?? 100, {
       ease,

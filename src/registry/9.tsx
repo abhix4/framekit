@@ -1,5 +1,6 @@
 "use client";
-import { useState, useRef, useEffect, type PointerEvent } from "react";
+import { gestureAt, useGesturePlayback } from "../trajectory";
+import { useState, useRef, type PointerEvent } from "react";
 import {
   motion,
   animate,
@@ -56,7 +57,7 @@ export default function PullUpToCreate({
   const sweep = useTransform(pull, [0, threshold], [1, 0]);
   const introAlpha = useTransform(pull, [0, 14], [1, 0]);
   const introY = useTransform(pull, [0, 20], [0, -14]);
-  const lift = useTransform(pull, (v) => -v * 0.05);
+  const lift = useTransform(pull, (v) => -v * 0.12);
   const spring = {
     type: "spring",
     stiffness: stiffness * speed * speed,
@@ -83,65 +84,68 @@ export default function PullUpToCreate({
         velocity: Math.min(0, Math.max(-430, pull.getVelocity())),
       });
   }
-  useEffect(() => {
-    if (!active || !demo || reduced) return;
-    // The first gesture crosses the threshold and retreats. Only the second commits.
-    const path = [
-      [0, 0],
-      [0.15, 0.22],
-      [0.3, 0.53],
-      [0.45, 0.7],
-      [0.6, 0.79],
-      [0.75, 0.86],
-      [0.9, 0.98],
-      [1.05, 1.08],
-      [1.2, 1.13],
-      [1.5, 1.18],
-      [1.65, 1.09],
-      [1.8, 0.85],
-      [1.95, 0.63],
-      [2.1, 0.51],
-      [2.25, 0.31],
-      [2.55, 0.12],
-      [2.75, 0],
-      [3.1, 0],
-      [3.3, 0.19],
-      [3.6, 0.45],
-      [3.9, 0.8],
-      [4.05, 1.07],
-      [4.2, 1.23],
-      [4.5, 1.34],
-      [5.1, 1.37],
-      [5.25, 1.15],
-      [5.4, 0.38],
-      [5.55, 0],
-      [6.7, 0],
-    ];
-    const play = animate(
-      pull,
-      path.map(([, v]) => Math.min(82, v * threshold)),
-      {
-        duration: 6.7 / speed,
-        times: path.map(([t]) => t / 6.7),
-        ease: "linear",
-        repeat: Infinity,
-      },
-    );
-    const script = () => [
-      window.setTimeout(() => create(1), 5320 / speed),
-      window.setTimeout(() => create(0), 6440 / speed),
-    ];
-    let timers = script();
-    const loop = window.setInterval(() => {
-      timers = script();
-    }, 6700 / speed);
-    return () => {
-      play.stop();
-      clearInterval(loop);
-      timers.forEach(clearTimeout);
-      if (!start.current) animate(pull, 0, { duration: 0.22 / speed });
-    };
-  }, [active, demo, reduced, speed, pull, threshold]);
+
+  // Ring center in source pixels at the given 60 Hz frames. Calibrate the
+  // two threshold crossings to the change from the hollow ring to the nib.
+  const centers = [
+    [0, 440],
+    [5, 433],
+    [10, 383],
+    [15, 336],
+    [20, 312],
+    [25, 299],
+    [35, 284],
+    [45, 275],
+    [50, 269],
+    [55, 257],
+    [60, 247],
+    [65, 243],
+    [75, 233],
+    [90, 230],
+    [100, 244],
+    [105, 264],
+    [110, 281],
+    [120, 310],
+    [125, 318],
+    [130, 332],
+    [135, 369],
+    [140, 388],
+    [150, 407],
+    [160, 418],
+    [165, 440],
+    [185, 440],
+    [190, 417],
+    [200, 388],
+    [210, 351],
+    [220, 323],
+    [230, 295],
+    [235, 278],
+    [240, 255],
+    [245, 238],
+    [255, 217],
+    [265, 209],
+    [280, 203],
+    [310, 202],
+    [315, 229],
+    [320, 305],
+    [325, 360],
+    [330, 404],
+    [334, 440],
+  ];
+  const rewind = useGesturePlayback(
+    active && demo && !reduced,
+    speed,
+    6300,
+    (ms) => {
+      if (start.current) return;
+      const source = gestureAt(centers, ms * 0.06);
+      if (pull.isAnimating()) pull.stop();
+      pull.set(Math.min(83, ((440 - source) * threshold) / 195));
+      const next = ms >= 5300 && ms < 6100 ? 1 : 0;
+      if (next !== created) create(next);
+    },
+  );
+
   return (
     <div
       style={{
@@ -281,6 +285,7 @@ export default function PullUpToCreate({
         aria-label="Start a new conversation"
         onPointerDown={(e) => {
           if (!e.isPrimary || e.button !== 0) return;
+          rewind();
           pull.stop();
           start.current = {
             id: e.pointerId,

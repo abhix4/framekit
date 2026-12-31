@@ -1,5 +1,6 @@
 "use client";
-import { useRef, useState, useEffect, type CSSProperties } from "react";
+import { useDemoCues } from "../cues";
+import { useRef, useState, type CSSProperties } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowLeft, ArrowRight, RotateCcw } from "lucide-react";
 export const info = {
@@ -42,22 +43,18 @@ export default function AnimatedForm({
   const [backward, reverse] = useState(false);
   const [error, showError] = useState(false);
   const field = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (!demo || !active || reduced) return;
-    const advance = () => {
-      reverse(false);
-      setStep((i) => (i + 1) % 3);
-      setName("Kai");
-      setCity("Lisbon");
-      showError(false);
-    };
-    const start = window.setTimeout(advance, 60);
-    const timer = window.setInterval(advance, 1650 / speed);
-    return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(start);
-    };
-  }, [active, demo, reduced, speed]);
+  const advance = () => {
+    reverse(false);
+    setStep((i) => (i + 1) % 3);
+    setName("Kai");
+    setCity("Lisbon");
+    showError(false);
+  };
+  useDemoCues(demo && active && !reduced, speed, 4800, [
+    [180, advance],
+    [1770, advance],
+    [3210, advance],
+  ]);
   function next() {
     if (step < 2 && !(step === 0 ? name : city).trim()) {
       showError(true);

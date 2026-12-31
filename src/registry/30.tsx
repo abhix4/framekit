@@ -1,4 +1,5 @@
 "use client";
+import { useDemoCues } from "../cues";
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Bookmark, LoaderCircle, Check } from "lucide-react";
@@ -57,24 +58,12 @@ export default function MorphingButton({
 
   const [step, set] = useState(0);
   const open = step === 3;
-  useEffect(() => {
-    if (!active || !demo) return;
-    const sequence = [
-      [190, () => set(3)],
-      [1280, () => set(1)],
-      [3010, () => set(0)],
-    ] as [number, () => void][];
-    const play = () =>
-      sequence.map(([time, run]) => window.setTimeout(run, time / speed));
-    let timers = play();
-    const loop = window.setInterval(() => {
-      timers = play();
-    }, 3650 / speed);
-    return () => {
-      clearInterval(loop);
-      timers.forEach(clearTimeout);
-    };
-  }, [active, demo, speed]);
+  const sequence = [
+    [190, () => set(3)],
+    [1280, () => set(1)],
+    [3010, () => set(0)],
+  ] as [number, () => void][];
+  useDemoCues(active && demo, speed, 3900, sequence);
 
   useEffect(() => {
     if (!active || step !== 1) return;

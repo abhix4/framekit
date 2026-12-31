@@ -18,7 +18,7 @@ import { filter, read, useKit } from "./shell";
 import { Preview } from "./preview";
 
 const picks = [
-  6, 1, 2, 3, 96, 7, 18, 23, 0, 91, 5, 99, 48, 4, 8, 9, 39, 95, 15, 94, 44, 59,
+  6, 4, 2, 3, 80, 1, 0, 7, 9, 91, 5, 99, 48, 96, 8, 18, 23, 95, 15, 94, 44, 59,
   17, 86,
 ];
 export const curated = [...catalog].sort(

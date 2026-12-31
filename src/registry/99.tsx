@@ -1,4 +1,5 @@
 "use client";
+import { gestureAt, useGesturePlayback } from "../trajectory";
 import {
   useState,
   useRef,
@@ -86,7 +87,7 @@ export default function ExpandableMusicPlayer({
     last: number;
   } | null>(null);
   const target = useRef(false);
-  const change = useCallback(
+  const settle = useCallback(
     (value: boolean) => {
       target.current = value;
       expand(value);
@@ -115,15 +116,52 @@ export default function ExpandableMusicPlayer({
   }, [src, syncTrack]);
   useEffect(() => {
     if (!active) player.current?.pause();
-    if (!demo || !active) return;
-    const step = () => change(!target.current);
-    const start = setTimeout(step, 125 / speed);
-    const timer = setInterval(step, 2110 / speed);
-    return () => {
-      clearTimeout(start);
-      clearInterval(timer);
-    };
-  }, [active, demo, change, speed]);
+  }, [active]);
+
+  const script = [
+    [0, 0],
+    [105, 0],
+    [224, 0.12],
+    [393, 0.64],
+    [554, 1.017],
+    [720, 1],
+    [1650, 1],
+    [1850, 0.67],
+    [1950, 0.65],
+    [2150, 1.014],
+    [2260, 1],
+    [2760, 1],
+    [2950, 0.74],
+    [3110, 0.12],
+    [3220, -0.008],
+    [3370, 0],
+  ];
+  const entry = useRef<number | null>(null);
+  const rewind = useGesturePlayback(
+    demo && active && !reduced,
+    speed,
+    4040,
+    (t, dt) => {
+      if (grip.current) return;
+      if (entry.current === null) {
+        phase.stop();
+        entry.current = phase.get();
+      } else if (t < dt) entry.current = 0;
+      const value = gestureAt(script, t);
+      const position =
+        t < 625 ? value + entry.current * Math.max(0, 1 - value) : value;
+      phase.set(position);
+      if (target.current !== position >= 0.5) {
+        target.current = position >= 0.5;
+        expand(target.current);
+      }
+    },
+  );
+  function change(value: boolean) {
+    entry.current = null;
+    rewind();
+    settle(value);
+  }
   useEffect(() => {
     const audio = player.current;
     if (!audio || !playing || !active || !open || !length || reduced) return;

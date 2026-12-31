@@ -1,14 +1,12 @@
 "use client";
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useRef, useState, type PointerEvent } from "react";
 import {
-  animate,
   motion,
   useMotionValue,
   useReducedMotion,
-  useSpring,
   useTransform,
-  useVelocity,
 } from "motion/react";
+import { gestureAt, useGesturePlayback } from "../trajectory";
 import { House, Compass, Heart, UserRound } from "lucide-react";
 
 export const info = {
@@ -48,6 +46,43 @@ function Mark({ i, filled = false }: { i: number; filled?: boolean }) {
     </>
   );
 }
+// Observed changes in button depth occur near frames 10, 110, 219 and
+// 347 in the 60 Hz tactile tabs clip. The last return is a sliding gesture.
+const touches = [
+  [144, 247, 1],
+  [1808, 1940, 2],
+  [3611, 3722, 3],
+];
+const returning = [
+  [5410, 3],
+  [5510, 2.96],
+  [5600, 2.74],
+  [5675, 2.26],
+  [5734, 2.14],
+  [5828, 1.91],
+  [5890, 1.35],
+  [5985, 0.56],
+  [6060, 0.13],
+  [6118, -0.068],
+  [6190, -0.029],
+];
+const period = 6500;
+const bound = (v: number, magnitude: number) =>
+  Math.max(-magnitude, Math.min(magnitude, v));
+type Finger = {
+  id: number;
+  start: number;
+  at: number;
+  last: number;
+  vx: number;
+  drag: boolean;
+};
+function locate(e: PointerEvent<HTMLDivElement>) {
+  const r = e.currentTarget.getBoundingClientRect();
+  const px = slot * (((e.clientX - r.left) * 4) / r.width - 0.5);
+  const edge = Math.max(0, Math.min(slot * 3, px));
+  return edge + 10 * Math.tanh((px - edge) / 14);
+}
 export default function LiquidTabBar({
   demo = false,
   accent = info.accent,
@@ -67,86 +102,193 @@ export default function LiquidTabBar({
 } = {}) {
   const reduced = useReducedMotion();
   const [selected, select] = useState(0);
-  const [down, press] = useState(false);
-  const pointer = useRef<{ id: number; origin: number; drag: boolean } | null>(
-    null,
-  );
-  const x = useMotionValue(0);
-  // Keep the second row registered to the icons beneath the moving mask.
+  const [manual, setManual] = useState(false);
+  const pointer = useRef<Finger | null>(null);
+  const x = useMotionValue(0),
+    pressure = useMotionValue(0),
+    stretch = useMotionValue(0);
   const counter = useTransform(x, (v) => -v);
-  const velocity = useVelocity(x);
-  const strain = useTransform(velocity, (v) =>
-    Math.min(0.19, Math.abs(v) * 0.00026),
-  );
-  const stretch = useSpring(strain, { stiffness: 560, damping: 30 });
-  const pressure = useSpring(0, { stiffness: 590, damping: 31 });
-  const width = useTransform(() => 1 + pressure.get() * 0.18 + stretch.get());
+  const width = useTransform(() => 1 + pressure.get() * 0.163 + stretch.get());
   const height = useTransform(
-    () => 1 + pressure.get() * 0.17 - stretch.get() * 0.32,
+    () => 1 + pressure.get() * 0.151 - stretch.get() * 0.49,
   );
-  const correction = useTransform(
-    () => (1 + 0.14 * pressure.get()) / width.get(),
-  );
+  // Only the silhouette deforms with velocity. Type and symbols remain
+  // optically registered beneath it at a uniform magnification.
+  const magnification = useTransform(() => {
+    const aligned = Math.cos((Math.PI * x.get()) / slot);
+    return 1 + 0.133 * pressure.get() * aligned * aligned;
+  });
+  const correction = useTransform(() => magnification.get() / width.get());
+  const vertical = useTransform(() => magnification.get() / height.get());
   const raised = useTransform(pressure, [0, 1], [0, 1]);
-  const spring = {
-    type: "spring",
-    stiffness: stiffness * speed * speed,
-    damping: damping * speed,
-    mass,
-  } as const;
-  const choose = (i: number) => {
-    press(false);
-    select(i);
-    if (reduced) x.jump(i * slot);
-    else animate(x, i * slot, spring);
-  };
-  useEffect(() => {
-    pressure.set(down && !reduced ? 1 : 0);
-  }, [down, reduced, pressure]);
-  useEffect(() => {
-    if (!active || !demo || reduced) return;
-    const animation = animate(
-      x,
-      [0, 0, 30, 72, 135, 209, 201, 204, 204, 65, 68, 68, 0, 0],
-      {
-        duration: 4.45 / speed,
-        times: [
-          0, 0.075, 0.148, 0.195, 0.285, 0.375, 0.414, 0.48, 0.575, 0.66, 0.725,
-          0.8, 0.897, 1,
-        ],
-        ease: "easeInOut",
-        repeat: Infinity,
-        onUpdate: (v) => select(nearest(v)),
-      },
-    );
-    const play = () =>
-      [70, 1800, 2530, 2720, 3550, 3690].map((t, i) =>
-        window.setTimeout(() => press(i % 2 === 0), t / speed),
-      );
-    let timers = play();
-    const loop = window.setInterval(() => {
-      timers = play();
-    }, 4450 / speed);
-    return () => {
-      animation.stop();
-      clearInterval(loop);
-      timers.forEach(clearTimeout);
-      if (!pointer.current) {
-        press(false);
-        animate(x, nearest(x.get()) * slot, { duration: 0.16 / speed });
+  const glint = useTransform(x, [-8, 3 * slot + 8], [-22, 20]);
+  const dynamics = useRef({
+    goal: 0,
+    v: 0,
+    pv: 0,
+    stretchVelocity: 0,
+    offset: 0,
+    scripting: false,
+    initial: 0,
+  });
+  const reset = useGesturePlayback(
+    active && !reduced && (demo || manual),
+    speed,
+    period,
+    (clock, delta) => {
+      const body = dynamics.current;
+      const finger = pointer.current;
+      const auto = demo && !manual && !finger;
+      if (auto && !body.scripting) {
+        body.scripting = true;
+        body.initial = x.get();
       }
+      let pos = x.get(),
+        depth = pressure.get(),
+        strain = stretch.get();
+      // Integrate in steps under 4.2 ms so travel, pinch and recoil arrive
+      // together at 60/90/120 Hz. Pausing leaves all three velocities intact.
+      const maxStep = Math.min(4, (900 * mass) / Math.max(1, damping));
+      const steps = Math.max(1, Math.ceil(delta / maxStep));
+      const h = delta / steps / 1000;
+      const momentum = finger?.drag
+        ? finger.vx *
+          Math.exp(-Math.max(0, performance.now() - finger.last - 18) / 32)
+        : 0;
+      for (let step = 1; step <= steps; step++) {
+        const t = (clock + period - delta * (1 - step / steps)) % period;
+        let pushed = !!finger;
+        let tracking = finger?.drag;
+        let destination = body.goal;
+        if (auto) {
+          const tap = touches.find(([start, end]) => t >= start && t < end);
+          pushed = !!tap || (t >= 5340 && t < 6190);
+          tracking = t >= 5410 && t < 6190;
+          if (tracking) destination = gestureAt(returning, t) * slot;
+          else if (t >= 6190) destination = 0;
+          else if (t >= touches[2][0]) destination = slot * 3;
+          else if (t >= touches[1][0]) destination = slot * 2;
+          else if (t >= touches[0][0]) destination = slot;
+          else destination = body.initial;
+          if (t > 600) body.initial = 0;
+        }
+        if (tracking) {
+          if (finger) {
+            body.offset *= Math.exp(-h * 43);
+            pos = finger.at + body.offset;
+            body.v = momentum;
+          } else if (h > 0) {
+            body.v = (destination - pos) / h;
+            pos = destination;
+          }
+        } else {
+          body.v +=
+            (((destination - pos) * stiffness - body.v * damping) * h) / mass;
+          pos += body.v * h;
+        }
+        body.pv += ((Number(pushed) - depth) * 750 - body.pv * 36) * h;
+        depth += body.pv * h;
+        const pull = Math.min(0.24, Math.abs(body.v) * 0.00032);
+        body.stretchVelocity +=
+          ((pull - strain) * 1040 - body.stretchVelocity * 43) * h;
+        strain += body.stretchVelocity * h;
+      }
+      x.set(pos);
+      pressure.set(depth);
+      stretch.set(strain);
+      if (auto) {
+        const index = nearest(pos);
+        if (index !== selected) select(index);
+      } else if (
+        !finger &&
+        Math.abs(pos - body.goal) < 0.03 &&
+        Math.abs(body.v) < 0.5 &&
+        Math.abs(depth) < 0.001 &&
+        Math.abs(strain) < 0.001
+      ) {
+        x.set(body.goal);
+        pressure.set(0);
+        stretch.set(0);
+        body.v = body.pv = body.stretchVelocity = 0;
+        setManual(false);
+      }
+    },
+  );
+  function interrupt() {
+    dynamics.current.scripting = false;
+    reset();
+    setManual(!reduced);
+  }
+  function choose(i: number, velocity?: number) {
+    pointer.current = null;
+    interrupt();
+    const body = dynamics.current;
+    select(i);
+    body.goal = i * slot;
+    if (velocity !== undefined)
+      body.v = bound(velocity, 520) / Math.max(0.5, speed);
+    if (reduced) {
+      body.v = 0;
+      x.jump(body.goal);
+      pressure.jump(0);
+      stretch.jump(0);
+    }
+  }
+  function start(e: PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0 || !e.isPrimary || pointer.current) return;
+    const at = locate(e),
+      offset = x.get() - at;
+    pointer.current = {
+      id: e.pointerId,
+      start: at,
+      at,
+      last: e.timeStamp,
+      drag: false,
+      vx: 0,
     };
-  }, [active, demo, reduced, speed, x]);
-  function position(e: PointerEvent<HTMLDivElement>) {
-    const r = e.currentTarget.getBoundingClientRect();
-    const n = slot * (((e.clientX - r.left) * 4) / r.width - 0.5);
-    const edge = Math.max(0, Math.min(3 * slot, n));
-    return edge + 9 * Math.tanh((n - edge) / 16);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    interrupt();
+    const body = dynamics.current;
+    // Catch a moving lens exactly where it is. A press on another
+    // destination attracts it instead of snapping across the bar.
+    const caught = Math.abs(offset) < slot * 0.53;
+    body.goal = caught ? x.get() : nearest(at) * slot;
+    if (caught) body.v = 0;
+    if (reduced) x.jump(nearest(at) * slot);
+  }
+  function drag(e: PointerEvent<HTMLDivElement>) {
+    const p = pointer.current;
+    if (!p || p.id !== e.pointerId) return;
+    const at = locate(e);
+    if (!p.drag && Math.abs(at - p.start) < 2) return;
+    const body = dynamics.current;
+    if (!p.drag) {
+      p.drag = true;
+      body.offset = x.get() - p.start;
+    }
+    const dt = e.timeStamp - p.last;
+    if (dt > 0) {
+      const instant = bound((1000 * (at - p.at)) / Math.max(5, dt), 1800);
+      // Stop carrying the old fling when the user reverses.
+      const keep = instant * p.vx > 0 ? Math.exp(-dt / 23) : 0;
+      p.vx = instant * (1 - keep) + p.vx * keep;
+    }
+    p.last = e.timeStamp;
+    p.at = at;
+    x.set(reduced ? nearest(at) * slot : at + body.offset);
+  }
+  function commit(e: PointerEvent<HTMLDivElement>) {
+    const p = pointer.current;
+    if (!p || p.id !== e.pointerId) return;
+    const at = locate(e);
+    const velocity = p.drag
+      ? p.vx * Math.exp(-Math.max(0, e.timeStamp - p.last - 22) / 28)
+      : 0;
+    const aim = at + bound(velocity * 0.042, slot * 0.27);
+    choose(nearest(aim), p.drag ? velocity : undefined);
   }
   function cancel(e: PointerEvent<HTMLDivElement>) {
-    if (pointer.current?.id !== e.pointerId) return;
-    pointer.current = null;
-    choose(selected);
+    if (pointer.current?.id === e.pointerId) choose(selected, 0);
   }
   return (
     <div
@@ -161,38 +303,19 @@ export default function LiquidTabBar({
       <div
         role="group"
         aria-label="Destinations"
-        onPointerDown={(e) => {
-          if (e.button !== 0 || !e.isPrimary) return;
-          const origin = position(e);
-          pointer.current = { origin, id: e.pointerId, drag: false };
-          e.currentTarget.setPointerCapture(e.pointerId);
-          press(true);
-          const target = nearest(origin) * slot;
-          if (reduced) x.jump(target);
-          else animate(x, target, spring);
-        }}
-        onPointerMove={(e) => {
-          const p = pointer.current;
-          if (!p || p.id !== e.pointerId) return;
-          const next = position(e);
-          if (!p.drag && Math.abs(next - p.origin) < 3) return;
-          if (!p.drag) {
-            p.drag = true;
-            x.stop();
-          }
-          x.set(next);
-        }}
-        onPointerUp={(e) => {
-          if (pointer.current?.id !== e.pointerId) return;
-          pointer.current = null;
-          choose(nearest(position(e)));
-        }}
+        onPointerDown={start}
+        onPointerMove={drag}
+        onPointerUp={commit}
         onPointerCancel={cancel}
         onLostPointerCapture={cancel}
         onKeyDown={(e) => {
           const i = Array.from(
             e.currentTarget.querySelectorAll("button"),
           ).indexOf(e.target as HTMLButtonElement);
+          if (e.key === "Escape") {
+            choose(selected, 0);
+            return;
+          }
           const next: Record<string, number> = {
             Home: 0,
             End: 3,
@@ -262,6 +385,19 @@ export default function LiquidTabBar({
                 "inset 0 0 0 1px #fff,inset 0 3px 6px #25253c12,inset 0 -4px 5px white,0 5px 10px #15153324,0 0 1px 1px #393a521c",
             }}
           />
+          <motion.div
+            style={{
+              position: "absolute",
+              top: 1,
+              width: 23,
+              height: 1.5,
+              borderRadius: "80%",
+              background: "#fff",
+              left: 22,
+              x: glint,
+              opacity: raised,
+            }}
+          />
           <div
             style={{
               position: "absolute",
@@ -271,7 +407,11 @@ export default function LiquidTabBar({
             }}
           >
             <motion.div
-              style={{ width: slot, scaleX: reduced ? 1 : correction }}
+              style={{
+                width: slot,
+                scaleX: reduced ? 1 : correction,
+                scaleY: reduced ? 1 : vertical,
+              }}
             >
               <motion.div
                 style={{

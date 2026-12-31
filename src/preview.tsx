@@ -1,7 +1,14 @@
 "use client";
 import { useEffect, useState, useRef, Suspense } from "react";
 import { MotionConfig } from "motion/react";
-import { Play, Pause, RotateCcw } from "lucide-react";
+import {
+  Play,
+  Pause,
+  RotateCcw,
+  Signal,
+  Wifi,
+  BatteryFull,
+} from "lucide-react";
 import { views, type Item, type Props } from "./catalog";
 import Link from "next/link";
 import { Save } from "./shell";
@@ -15,6 +22,7 @@ export function Preview({
   zoom = 1,
   background,
   auto = false,
+  inPhone = false,
   tuning,
 }: {
   item: Item;
@@ -25,8 +33,12 @@ export function Preview({
   zoom?: number;
   background?: string;
   auto?: boolean;
+  inPhone?: boolean;
   tuning?: Props;
 }) {
+  const device = (!large || inPhone) && [2, 3, 4, 7, 80].includes(item.id);
+  const bottomCrop = item.id === 4;
+  const fullDevice = item.id === 80 || (item.id === 3 && large);
   const host = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false),
     [awake, wake] = useState(true),
@@ -54,6 +66,25 @@ export function Preview({
     );
     const ro = new ResizeObserver(([{ contentRect: r }]) => {
       if (!r.width || !r.height) return;
+      if (device) {
+        // Measure the touch target after scaling, in the same design units
+        // that the standalone drag recognizers use.
+        const focusHeight = fullDevice
+          ? 766
+          : item.id === 3
+            ? 465
+            : bottomCrop
+              ? 305
+              : 318;
+        resize(
+          Math.min(
+            r.width / (large ? 370 : 422),
+            r.height / focusHeight,
+            fullscreen ? 2.35 : 1.52,
+          ),
+        );
+        return;
+      }
       resize(
         Math.min(
           fullscreen ? 2.75 : large ? 1.55 : 1.22,
@@ -80,12 +111,23 @@ export function Preview({
       media.removeEventListener("change", update);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [large, fullscreen]);
+  }, [large, fullscreen, bottomCrop, device, fullDevice, item.id]);
   const View = views[item.id];
   const active = awake && visible;
   const interrupt = () => {
     if (playing) play(false);
   };
+  const artwork = (
+    <View
+      {...tuning}
+      key={run}
+      showcase={device}
+      active={active}
+      speed={speed}
+      demo={playing && active}
+      accent={accent}
+    />
+  );
   const label = (playing ? "Pause" : "Play") + " " + item.name;
   return (
     <div
@@ -98,6 +140,8 @@ export function Preview({
       style={{ background }}
       ref={host}
       data-id={item.id}
+      data-playing={(playing && active) || undefined}
+      data-device={device || undefined}
     >
       {!large && (
         <Link
@@ -111,8 +155,25 @@ export function Preview({
       {loaded && (
         <div
           className="scene"
-          style={{ transform: "scale(" + scale * zoom + ")" }}
+          style={{
+            transform:
+              "scale(" +
+              scale * zoom +
+              ")" +
+              (device && bottomCrop ? " translateY(51px)" : ""),
+          }}
           onPointerDownCapture={interrupt}
+          onPointerMoveCapture={
+            item.id === 18 || item.id === 96 || item.id === 48 || item.id === 49
+              ? (event) => {
+                  if (
+                    event.pointerType === "mouse" &&
+                    (event.movementX || event.movementY)
+                  )
+                    interrupt();
+                }
+              : undefined
+          }
           onKeyDownCapture={(e) => {
             if (
               !["Tab", "Shift", "Control", "Alt", "Meta", "Escape"].includes(
@@ -124,14 +185,34 @@ export function Preview({
         >
           <MotionConfig reducedMotion="user">
             <Suspense fallback={<div className="spinner" />}>
-              <View
-                {...tuning}
-                key={run}
-                active={active}
-                speed={speed}
-                demo={playing && active}
-                accent={accent}
-              />
+              {device ? (
+                <div
+                  className="handset"
+                  style={{
+                    top: bottomCrop ? -489 : -217,
+                    color: item.id === 80 ? "#fff" : "#000",
+                  }}
+                >
+                  <div className="glass">
+                    <div
+                      className="phone-art"
+                      style={{ top: bottomCrop ? 489 : 217 }}
+                    >
+                      {artwork}
+                    </div>
+                    <div className="indicators" aria-hidden="true">
+                      <strong>9:41</strong>
+                      <span className="earpiece" />
+                      <Signal size={15} strokeWidth={3} />
+                      <Wifi size={14} strokeWidth={3} />
+                      <BatteryFull size={20} />
+                    </div>
+                    <i className="home-line" aria-hidden="true" />
+                  </div>
+                </div>
+              ) : (
+                artwork
+              )}
             </Suspense>
           </MotionConfig>
         </div>

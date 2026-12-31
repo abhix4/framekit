@@ -1,4 +1,5 @@
 "use client";
+import { gestureAt, useGesturePlayback } from "../trajectory";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import {
   animate,
@@ -62,6 +63,8 @@ export default function LiquidGlassMenu({
     mass,
   };
   function land(target: number, commit = true) {
+    entry.current = null;
+    rewind();
     hold(false);
     if (commit) {
       select(target);
@@ -71,27 +74,60 @@ export default function LiquidGlassMenu({
     else animate(y, target * row, spring);
   }
   useEffect(() => arm.set(held && !reduced ? 1 : 0), [held, arm, reduced]);
-  useEffect(() => {
-    if (!active || !demo || reduced) return;
-    let k = 0;
-    function action() {
-      const target = [2, 3, 0, 1][k++ % 4];
-      select(target);
-      trigger((n) => n + 1);
-      animate(y, target * row, {
-        type: "spring",
-        stiffness: stiffness * speed ** 2,
-        damping: damping * speed,
-        mass,
-      });
-    }
-    const start = window.setTimeout(action, 100 / speed);
-    const repeat = window.setInterval(action, 1180 / speed);
-    return () => {
-      clearTimeout(start);
-      clearInterval(repeat);
-    };
-  }, [active, demo, speed, y, stiffness, damping, mass, reduced]);
+
+  const path = [
+    [0, 1],
+    [130, 1],
+    [341, 2.02],
+    [490, 2],
+    [1100, 2],
+    [1310, 2.26],
+    [1650, 3.025],
+    [1760, 3],
+    [2390, 3],
+    [2580, 2.56],
+    [2780, 1.53],
+    [3050, 0.18],
+    [3210, -0.045],
+    [3390, 0],
+    [3990, 0],
+    [4210, 1.03],
+    [4370, 1],
+  ];
+  const entry = useRef<number | null>(null);
+  const rewind = useGesturePlayback(
+    active && demo && !reduced,
+    speed,
+    5050,
+    (ms, dt) => {
+      if (ref.current) return;
+      if (entry.current === null) {
+        y.stop();
+        entry.current = y.get() - row;
+      } else if (ms < dt) entry.current = 0;
+      y.set(
+        gestureAt(path, ms) * row +
+          entry.current * Math.max(0, 1 - ms / 345) ** 2,
+      );
+      const contact =
+        (ms >= 85 && ms < 285) ||
+        (ms >= 1040 && ms < 1640) ||
+        (ms >= 2320 && ms < 3130) ||
+        (ms >= 3950 && ms < 4120);
+      if (held !== contact) hold(contact);
+      for (const [at, index] of [
+        [285, 2],
+        [1640, 3],
+        [3130, 0],
+        [4120, 1],
+      ]) {
+        if (ms >= at && ms - dt < at) {
+          select(index);
+          trigger((n) => n + 1);
+        }
+      }
+    },
+  );
   function position(e: PointerEvent<HTMLDivElement>) {
     const bounds = e.currentTarget.getBoundingClientRect();
     const raw = ((e.clientY - bounds.top) / bounds.height) * 4 * row - row / 2;

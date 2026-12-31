@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useDemoCues } from "../cues";
+import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Folder, ChevronRight, House } from "lucide-react";
 
@@ -59,31 +60,19 @@ export default function AnimatedBreadcrumbs({
   const set = (next: number) =>
     navigate(([value]) => [next, next > value ? 1 : -1]);
   const files = ["Home", "Work", "Type", "Drafts"];
-  useEffect(() => {
-    if (!active || !demo) return;
-    const sequence = [
-      [300, () => set(1)],
-      [870, () => set(2)],
-      [1320, () => set(3)],
-      [2170, () => set(0)],
-      [
-        2800,
-        () => {
-          set(2);
-        },
-      ],
-    ] as [number, () => void][];
-    const play = () =>
-      sequence.map(([time, run]) => window.setTimeout(run, time / speed));
-    let timers = play();
-    const loop = window.setInterval(() => {
-      timers = play();
-    }, 3650 / speed);
-    return () => {
-      clearInterval(loop);
-      timers.forEach(clearTimeout);
-    };
-  }, [active, demo, speed]);
+  const sequence = [
+    [300, () => set(1)],
+    [870, () => set(2)],
+    [1320, () => set(3)],
+    [2170, () => set(0)],
+    [
+      2800,
+      () => {
+        set(2);
+      },
+    ],
+  ] as [number, () => void][];
+  useDemoCues(active && demo, speed, 3530, sequence);
 
   return (
     <div

@@ -1,4 +1,5 @@
 "use client";
+import { useDemoCues } from "../cues";
 import { useState, useEffect, type CSSProperties } from "react";
 import {
   motion,
@@ -42,19 +43,14 @@ export default function AnimatedBarChart({
   const duration = active && !reduced ? 0.44 / speed : 0;
   const [day, setDay] = useState(3);
   const [week, setWeek] = useState(0);
-  useEffect(() => {
-    if (!demo || !active || reduced) return;
-    const advance = () => {
-      setWeek((v) => 1 - v);
-      setDay((v) => (v + 1) % 7);
-    };
-    const start = window.setTimeout(advance, 60);
-    const timer = window.setInterval(advance, 1650 / speed);
-    return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(start);
-    };
-  }, [active, demo, reduced, speed]);
+  const advance = () => {
+    setWeek((v) => 1 - v);
+    setDay((v) => (v + 1) % 7);
+  };
+  useDemoCues(demo && active && !reduced, speed, 3420, [
+    [160, advance],
+    [1960, advance],
+  ]);
   const steps = [
     [3410, 6230, 4930, 8630, 7130, 3660, 5340],
     [7020, 4220, 7480, 2750, 4190, 9810, 7810],

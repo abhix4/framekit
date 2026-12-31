@@ -1,4 +1,5 @@
 "use client";
+import { useDemoCues } from "../cues";
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Heart, Bookmark, Star } from "lucide-react";
@@ -81,39 +82,27 @@ export default function LongPressMenu({
     clearTimeout(timer.current);
   };
   useEffect(() => () => clearTimeout(timer.current), []);
-  useEffect(() => {
-    if (!active || !demo) return;
-    const sequence = [
-      [290, () => show(true)],
-      [820, () => select(0)],
-      [1240, () => select(1)],
-      [1570, () => select(2)],
-      [
-        2060,
-        () => {
-          show(false);
-          set(2);
-          select(-1);
-        },
-      ],
-      [
-        2800,
-        () => {
-          set(-1);
-        },
-      ],
-    ] as [number, () => void][];
-    const play = () =>
-      sequence.map(([time, run]) => window.setTimeout(run, time / speed));
-    let timers = play();
-    const loop = window.setInterval(() => {
-      timers = play();
-    }, 3650 / speed);
-    return () => {
-      clearInterval(loop);
-      timers.forEach(clearTimeout);
-    };
-  }, [active, demo, speed]);
+  const sequence = [
+    [290, () => show(true)],
+    [820, () => select(0)],
+    [1240, () => select(1)],
+    [1570, () => select(2)],
+    [
+      2060,
+      () => {
+        show(false);
+        set(2);
+        select(-1);
+      },
+    ],
+    [
+      2800,
+      () => {
+        set(-1);
+      },
+    ],
+  ] as [number, () => void][];
+  useDemoCues(active && demo, speed, 3470, sequence);
 
   return (
     <div

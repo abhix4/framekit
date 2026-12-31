@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { gestureAt, useGesturePlayback } from "../trajectory";
+import { useRef, useState, type PointerEvent } from "react";
 import {
   motion,
   animate,
@@ -133,30 +134,59 @@ export default function IconSwitcher({
     mass,
   } as const;
   function go(n: number) {
+    entry.current = null;
+    rewind();
     set(n);
     if (reduced) position.jump(n);
     else animate(position, n, spring);
   }
-  useEffect(() => {
-    if (!demo || !active || reduced) return;
-    let k = 0;
-    const advance = () => {
-      const n = Math.round(position.get()) + [1, 1, -1, 1, 1, 1][k++ % 6];
-      set(n);
-      animate(position, n, {
-        type: "spring",
-        stiffness: stiffness * speed ** 2,
-        damping: damping * speed,
-        mass,
-      });
-    };
-    const first = setTimeout(advance, 100 / speed);
-    const repeat = setInterval(advance, 1410 / speed);
-    return () => {
-      clearTimeout(first);
-      clearInterval(repeat);
-    };
-  }, [demo, active, reduced, speed, stiffness, damping, mass, position]);
+
+  const path = [
+    [0, 0],
+    [109, 0],
+    [269, 0.24],
+    [535, 1.025],
+    [690, 1],
+    [1380, 1],
+    [1550, 1.27],
+    [1790, 2.023],
+    [1910, 2],
+    [2510, 2],
+    [2700, 1.69],
+    [2920, 0.984],
+    [3110, 1],
+    [3830, 1],
+    [4010, 1.18],
+    [4200, 2.03],
+    [4380, 2],
+    [5070, 2],
+    [5230, 2.36],
+    [5410, 3.02],
+    [5580, 3],
+    [6460, 3],
+    [6610, 3.23],
+    [6830, 4.02],
+    [7090, 4],
+  ];
+  const entry = useRef<number | null>(null);
+  const rewind = useGesturePlayback(
+    active && demo && !reduced,
+    speed,
+    7830,
+    (t, dt) => {
+      if (press.current) return;
+      if (entry.current === null) {
+        position.stop();
+        entry.current = position.get();
+      } else if (t < dt) entry.current = entry.current + 4;
+      const value = gestureAt(path, t) + entry.current * 1;
+      position.set(value);
+      const nearest = Math.round(value);
+      if (turn !== nearest) {
+        set(nearest);
+      }
+    },
+  );
   function end(e: PointerEvent<HTMLButtonElement>, cancel = false) {
     const p = press.current;
     if (!p || p.id !== e.pointerId) return;
