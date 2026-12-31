@@ -478,7 +478,7 @@ kbd {
 .foot a {
   gap: 4px;
 }
-html:has(dialog[open]) {
+html:has(dialog:modal) {
   overflow: hidden;
 }
 dialog {
@@ -978,14 +978,31 @@ code {
   font-size: 13px;
   color: var(--sub);
 }
-.fullscreen {
+.canvas[hidden],
+.preview-frame:not(:modal) > .icon {
+  display: none;
+}
+.preview-frame:not(:modal) {
+  position: relative;
+  inset: auto;
+  width: var(--device-width);
+  max-width: 100%;
+  margin: 0;
+  transition: width 0.32s cubic-bezier(0.2, 0.8, 0.3, 1);
+  border: none;
+  box-shadow: none;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.preview-frame:modal {
   width: 95vw;
   max-width: 1600px;
 }
-.fullscreen .stage.large {
-  height: 85dvh;
+.preview-frame:modal .stage.large {
+  height: 89dvh;
+  min-height: 0;
 }
-.fullscreen > div > .icon {
+.preview-frame:modal > .icon {
   position: absolute;
   top: 16px;
   right: 16px;

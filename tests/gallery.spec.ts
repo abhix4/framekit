@@ -17,6 +17,9 @@ test("discover, save, revisit, filter and use the keyboard", async ({
     .getByRole("button", { name: /Save component/ })
     .click();
   await page.getByLabel("Saved components").click();
+  // The filtered gallery and the Saved view can both have exactly one card.
+  await expect(page).toHaveURL(/\/favorites$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Saved");
   await expect(page.locator("article")).toHaveCount(1);
   await page.reload();
   await expect(page.locator("article")).toHaveCount(1);

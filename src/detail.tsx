@@ -19,7 +19,7 @@ import {
 import { catalog, type Item, type Props } from "./catalog";
 import { Card, curated } from "./gallery";
 import { Preview } from "./preview";
-import { Save, Modal, store, read } from "./shell";
+import { Save, store, read } from "./shell";
 
 export function CopyText({
   text,
@@ -373,7 +373,7 @@ function Inspector({
         e.ctrlKey ||
         e.metaKey ||
         playground ||
-        document.querySelector("dialog[open]") ||
+        document.querySelector("dialog:modal") ||
         e.target !== document.body
       )
         return;
@@ -399,18 +399,33 @@ function Inspector({
   const related = curated
     .filter((i) => i.category === item.category && i !== item)
     .slice(0, 3);
-  const preview = (
-    <Preview
-      key={key}
-      item={item}
-      tuning={params}
-      accent={params.accent}
-      speed={params.speed}
-      large
-      zoom={zoom}
-      background={bg}
-    />
-  );
+  const viewport = useRef<HTMLDialogElement>(null);
+  // Keep one native dialog and one component tree in both sizes. Reparenting
+  // a playing example would lose its pointer state, media and spring velocity.
+  function fullscreen(next: boolean) {
+    const el = viewport.current!;
+    const from = el.getBoundingClientRect();
+    el.close();
+    if (next) el.showModal();
+    else el.open = true;
+    expand(next);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const to = el.getBoundingClientRect();
+    const dx = from.x + from.width / 2 - to.x - to.width / 2;
+    const dy = from.y + from.height / 2 - to.y - to.height / 2;
+    const ratio = Math.min(from.width / to.width, from.height / to.height);
+    el.animate(
+      [
+        {
+          transform:
+            "translate(" + dx + "px," + dy + "px) scale(" + ratio + ")",
+          opacity: 0.86,
+        },
+        { transform: "none", opacity: 1 },
+      ],
+      { duration: next ? 340 : 245, easing: "cubic-bezier(.19,.85,.28,1)" },
+    );
+  }
   return (
     <div className="detail">
       <div className="crumb row">
@@ -491,28 +506,54 @@ function Inspector({
                 <button
                   className="icon"
                   aria-label="Fullscreen"
-                  onClick={() => expand(true)}
+                  onClick={() => fullscreen(true)}
                 >
                   <Maximize2 size={16} />
                 </button>
               </>
             )}
           </div>
-          {code ? (
-            <Code item={item} usage={usage} />
-          ) : (
-            <div className="canvas">
-              <div
-                style={{
-                  width: ["100%", 600, 375][device],
-                  maxWidth: "100%",
-                  transition: "width .35s",
-                }}
+          {code && <Code item={item} usage={usage} />}
+          <div className="canvas" hidden={code}>
+            <dialog
+              ref={viewport}
+              open
+              role={full ? "dialog" : "group"}
+              aria-label={item.name + " preview"}
+              className="preview-frame"
+              onCancel={(e) => {
+                e.preventDefault();
+                fullscreen(false);
+              }}
+              onClick={(e) => {
+                if (full && e.target === viewport.current) fullscreen(false);
+              }}
+              style={
+                {
+                  "--device-width": ["100%", "600px", "375px"][device],
+                } as React.CSSProperties
+              }
+            >
+              <button
+                className="icon"
+                onClick={() => fullscreen(false)}
+                aria-label="Close fullscreen"
               >
-                {!full && preview}
-              </div>
-            </div>
-          )}
+                <X size={22} />
+              </button>
+              <Preview
+                key={key}
+                item={item}
+                tuning={params}
+                accent={params.accent}
+                speed={params.speed}
+                large
+                fullscreen={full}
+                zoom={zoom}
+                background={bg}
+              />
+            </dialog>
+          </div>
         </div>
         <aside className="panel">
           <div className="row">
@@ -698,18 +739,6 @@ function Inspector({
           <Card key={i.slug} item={i} />
         ))}
       </div>
-      {full && (
-        <Modal label={item.name} close={() => expand(false)} style="fullscreen">
-          <button
-            className="icon"
-            onClick={() => expand(false)}
-            aria-label="Close fullscreen"
-          >
-            <X size={22} />
-          </button>
-          {preview}
-        </Modal>
-      )}
     </div>
   );
 }
