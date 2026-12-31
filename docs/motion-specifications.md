@@ -1,10 +1,10 @@
 # Motion specifications
 
-The live source is authoritative for each example. The catalog reads defaults directly from each file. See [the reference index](inspiration.md) for observations and timing decisions, including deviations from source recordings.
+The live source is authoritative for each example. The catalog reads defaults directly from each file. See [the timing measurements](gesture-timing.md) and [the reference index](inspiration.md) for observations and timing decisions, including deviations from source recordings.
 
 ## Coordinates and input
 
-The preview scales a centered 320 × 240 surface uniformly inside its tile. Direct-manipulation controls use their rendered bounding rectangles to convert coordinates. Normalized progress and fixed distances in design pixels describe different parts of a gesture. To compare a drag to a recording, match its relative displacement before comparing release timings.
+The standard preview scales a centered 320 × 240 surface uniformly inside its tile. Five phone layouts fit the device artwork separately. Direct-manipulation controls use their rendered bounding rectangles to convert coordinates. Normalized progress and fixed distances in design pixels describe different parts of a gesture. To compare a drag to a recording, match its relative displacement before comparing release timings.
 
 ## Timing and physics
 

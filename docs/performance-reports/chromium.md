@@ -6,10 +6,10 @@ Playback began as soon as the example was ready after page load. Compare the [ne
 
 | Component | Intervals | Median (ms) | p95 (ms) | Over 25 ms | Mean Hz |
 |---|---:|---:|---:|---:|---:|
-| wallet-card-stack | 227 | 16.7 | 16.8 | 9 | 56.8 |
-| animated-activity-rings | 186 | 16.7 | 50.0 | 19 | 45.9 |
-| interactive-globe | 165 | 16.7 | 16.8 | 6 | 40.9 |
-| liquid-tab-bar | 186 | 16.7 | 16.8 | 9 | 46.3 |
-| interactive-scrubbable-chart | 141 | 16.7 | 33.4 | 21 | 35.3 |
+| wallet-card-stack | 160 | 16.7 | 16.8 | 5 | 40.0 |
+| animated-activity-rings | 170 | 16.7 | 83.4 | 18 | 42.5 |
+| interactive-globe | 187 | 16.7 | 16.8 | 9 | 46.8 |
+| liquid-tab-bar | 226 | 16.7 | 16.8 | 4 | 56.5 |
+| interactive-scrubbable-chart | 237 | 16.7 | 16.8 | 1 | 59.3 |
 
 Run `BASE_URL=http://localhost:3000 node scripts/profile.mjs` against a production server to repeat.

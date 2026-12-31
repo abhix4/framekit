@@ -17,10 +17,13 @@ Open [localhost:3000](http://localhost:3000). The first command in both the deve
 
 ## Try the gestures
 
-1. Pull a wallet card halfway out of the stack, reverse direction and let it settle. Drag again with a short flick.
-2. Press between two destinations in the liquid tab bar. Slide slowly to see the lens track the icons, then release.
-3. Scrub between readings on the heart-rate chart. Release between days, then change the week.
-4. Start Stillwater in the music player, pull up on the artwork, switch to fullscreen and come back. The same track stays loaded.
+1. Press Play on Long Press Navigation, catch the moving selection and slide it back. The caption follows the nearest destination.
+2. Pull a wallet card halfway out of the stack, reverse direction and let it settle. Drag again with a short flick.
+3. Press between two destinations in the liquid tab bar. Slide slowly to see the lens track the icons, then release.
+4. Scrub between readings on the heart-rate chart. Release between days, then change the week.
+5. Start Stillwater in the music player, pull up on the artwork, switch to fullscreen and come back. The same track stays loaded.
+
+Choose **Phone** in the preview toolbar to see Long Press Navigation, Animated Activity Rings, Interactive Rotary Dial, Stack Transition and Interactive Scrubbable Chart in their gallery layouts. See the [gesture comparisons](docs/gesture-timing.md) for timing measurements.
 
 ## Explore
 
@@ -58,6 +61,7 @@ The gallery uses React 19, Tailwind CSS 4 preflight, Inter, and a centered 320 Ã
 | `src/preview.tsx`, `src/detail.tsx` | Responsive live stage, customization, usage and downloads |
 | `src/registry/<id>.tsx` | One independent component and its metadata per file |
 | `src/names.json`, `src/references.json` | Stable zero-based IDs, names and related shot slugs |
+| `src/trajectory.ts`, `src/cues.ts` | Continuous gestures and timed actions, included in each download that uses them |
 | `scripts/catalog.ts` | Generates lazy imports, metadata, TSX downloads and Shiki markup |
 | `tests` | Browser checks including real pointer and keyboard input |
 
@@ -65,7 +69,7 @@ The gallery uses React 19, Tailwind CSS 4 preflight, Inter, and a centered 320 Ã
 
 Append a unique display name to `src/names.json`. Create the corresponding numbered file in `src/registry` and export a named default component with a client directive. Export an `info` object containing category, hint, description and a six-digit hex accent. Include a spring tuple, easing curve or threshold only if those settings are wired into the component. Use the existing categories or update the filter list.
 
-Support `accent`, `speed`, `demo` and `active`. Clean up event listeners, timers and animation frames. Respect reduced motion. Avoid dependencies on local project files. For a reference, record its shot slug by ID in `src/references.json` and note visible differences in the review notes. Run `npm run catalog` and check the preview, source, mobile interaction, cancellation and keyboard behavior.
+Support `accent`, `speed`, `demo` and `active`. Clean up event listeners, timers and animation frames. Respect reduced motion. The catalog inlines the named imports from `../cues` and `../trajectory`. Keep other dependencies external so downloads work on their own. For a reference, record its shot slug by ID in `src/references.json` and note visible differences in the review notes. Run `npm run catalog` and check the preview, source, mobile interaction, cancellation and keyboard behavior.
 
 ## Verify
 

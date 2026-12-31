@@ -29,7 +29,7 @@ The component groups below follow [registry IDs](src/names.json). The homepage h
 | 20 | [Elastic Sidebar](src/registry/20.tsx) | Navigation | Expand the rail | [Shot](https://60fps.design/shots/family-dynamic-tray-expand-contract-interaction) |
 | 21 | [Radial Menu](src/registry/21.tsx) | Navigation | Tap the center to open | [Shot](https://60fps.design/shots/bevel-fab-icon-rotate-menu-pop-interaction) |
 | 22 | [Sliding Tabs](src/registry/22.tsx) | Navigation | Choose a workspace tab | [Shot](https://60fps.design/shots/x-tabs-text-morph-swipe-interaction) |
-| 23 | [Dynamic Island](src/registry/23.tsx) | Navigation | Tap to expand the island | [Shot](https://60fps.design/shots/pico-cam-pull-down-notch-camera-interaction) |
+| 23 | [Dynamic Island](src/registry/23.tsx) | Navigation | Pull the island down | [Shot](https://60fps.design/shots/pico-cam-pull-down-notch-camera-interaction) |
 | 24 | [Expanding Search](src/registry/24.tsx) | Navigation | Tap search and type | [Shot](https://60fps.design/shots/google-ai-mode-search-morph-interaction) |
 | 25 | [Gesture Navigation](src/registry/25.tsx) | Navigation | Swipe through the prints | [Shot](https://60fps.design/shots/apple-games-header-carousel-swipe-interaction) |
 | 26 | [Animated Breadcrumbs](src/registry/26.tsx) | Navigation | Choose a folder | [Shot](https://60fps.design/shots/family-top-navigation-icon-morph-between-screens) |
