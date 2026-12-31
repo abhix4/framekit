@@ -1,6 +1,11 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
-import { motion } from "motion/react";
+import {
+  motion,
+  animate,
+  useReducedMotion,
+  useMotionValue,
+} from "motion/react";
 import { GripVertical, AudioLines } from "lucide-react";
 
 export const info = {
@@ -59,7 +64,9 @@ export default function DragToReorder({
   const [order, set] = useState([0, 1, 2]);
   const [held, grab] = useState(-1),
     [delta, offset] = useState(0);
-  const origin = useRef({ y: 0, index: 0 });
+  const origin = useRef({ y: 0, index: 0, pointer: -1 });
+  const track = useMotionValue(0);
+  const reduced = useReducedMotion();
   const titles = ["After hours", "Palm trees", "Blue Sunday"];
   const swap = (id: number, to: number) =>
     set((prev) => {
@@ -68,51 +75,82 @@ export default function DragToReorder({
       return a;
     });
   const finish = () => {
+    origin.current.pointer = -1;
     grab(-1);
     offset(0);
   };
+
   useEffect(() => {
-    if (!active || !demo) return;
-    const sequence = [
-      [260, () => grab(0)],
-      [650, () => set([1, 0, 2])],
-      [1050, () => set([1, 2, 0])],
-      [1400, () => grab(-1)],
-      [2150, () => set([0, 1, 2])],
-    ] as [number, () => void][];
-    const play = () =>
-      sequence.map(([time, run]) => window.setTimeout(run, time / speed));
-    let timers = play();
+    if (!active || !demo || reduced) return;
+    let prev = -1;
+    const action = animate(
+      track,
+      [0, 0, 11, 46, 56, 103, 106, 104, 104, 104, 72, 43, 0, 0, 0],
+      {
+        duration: 3.85 / speed,
+        times: [
+          0, 0.06, 0.125, 0.197, 0.265, 0.35, 0.38, 0.41, 0.537, 0.6, 0.655,
+          0.738, 0.823, 0.87, 1,
+        ],
+        ease: "easeInOut",
+        repeat: Infinity,
+        onUpdate: (y) => {
+          const dest = Math.round(y / 52);
+          if (dest !== prev) {
+            swap(0, dest);
+            prev = dest;
+          }
+          offset(y - 52 * dest);
+        },
+      },
+    );
+    const script = () =>
+      [90, 1570, 2110, 3270].map((t, i) =>
+        window.setTimeout(() => grab(i % 2 === 0 ? 0 : -1), t / speed),
+      );
+    let timers = script();
     const loop = window.setInterval(() => {
-      timers = play();
-    }, 3650 / speed);
+      timers = script();
+    }, 3850 / speed);
     return () => {
+      action.stop();
       clearInterval(loop);
       timers.forEach(clearTimeout);
+      if (origin.current.pointer === -1) {
+        grab(-1);
+        offset(0);
+      }
     };
-  }, [active, demo, speed]);
-
+  }, [active, demo, reduced, speed, track]);
+  function update(e: React.PointerEvent<HTMLDivElement>) {
+    if (held < 0 || origin.current.pointer !== e.pointerId) return;
+    const id = held;
+    const i = order.indexOf(held);
+    const raw =
+      ((e.clientY - origin.current.y) * 180) /
+        e.currentTarget.getBoundingClientRect().height +
+      52 * origin.current.index;
+    const bounded = Math.min(104, Math.max(0, raw));
+    const dest = Math.round(bounded / 52);
+    if (i !== dest) swap(id, dest);
+    offset(bounded - 52 * dest + 16 * Math.tanh((raw - bounded) / 32));
+  }
+  function cancel(e: React.PointerEvent<HTMLDivElement>) {
+    if (origin.current.pointer !== e.pointerId) return;
+    if (held >= 0) swap(held, origin.current.index);
+    finish();
+  }
   return (
     <div
-      onPointerMove={(e) => {
-        if (held < 0 || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
-        const id = held;
-        const i = order.indexOf(held);
-        const y =
-          ((e.clientY - origin.current.y) * 180) /
-          e.currentTarget.getBoundingClientRect().height;
-        const dest = Math.max(
-          0,
-          Math.min(2, origin.current.index + Math.round(y / 52)),
-        );
-        if (i !== dest) swap(id, dest);
-        offset(y + (origin.current.index - dest) * 52);
+      onPointerMove={update}
+      onPointerUp={(e) => {
+        if (origin.current.pointer === e.pointerId) {
+          update(e);
+          finish();
+        }
       }}
-      onPointerUp={finish}
-      onPointerCancel={() => {
-        if (held >= 0) swap(held, origin.current.index);
-        finish();
-      }}
+      onPointerCancel={cancel}
+      onLostPointerCapture={cancel}
       style={{ ...panel, position: "relative", width: 243, height: 180 }}
     >
       {order.map((id, i) => (
@@ -126,7 +164,9 @@ export default function DragToReorder({
             }
           }}
           onPointerDown={(e) => {
-            origin.current = { y: e.clientY, index: i };
+            if (!e.isPrimary || e.button !== 0) return;
+            origin.current = { y: e.clientY, index: i, pointer: e.pointerId };
+            offset(0);
             grab(id);
             e.currentTarget.parentElement?.setPointerCapture(e.pointerId);
           }}
@@ -136,7 +176,13 @@ export default function DragToReorder({
             y: i * 52 + (held === id ? delta : 0),
             boxShadow: id === held ? "0 8px 18px #13132424" : "0 0 0 #0000",
           }}
-          transition={held === id ? { duration: 0.045 } : spring}
+          transition={
+            reduced
+              ? { duration: 0 }
+              : held === id
+                ? { ...spring, y: { duration: 0 } }
+                : spring
+          }
           style={{
             ...action,
             ...row,

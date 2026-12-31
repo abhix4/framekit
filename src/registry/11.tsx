@@ -1,6 +1,13 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
-import { motion } from "motion/react";
+import {
+  motion,
+  animate,
+  useReducedMotion,
+  useMotionValue,
+  useMotionValueEvent,
+  useTransform,
+} from "motion/react";
 import { RefreshCw, ArrowUpRight } from "lucide-react";
 
 export const info = {
@@ -59,48 +66,73 @@ export default function PullToRefresh({
     WebkitTapHighlightColor: "transparent",
   } as const;
 
-  const [y, pull] = useState(0),
-    [sync, load] = useState(false),
-    [count, set] = useState(0);
-  const start = useRef<number | null>(null);
+  const reduced = useReducedMotion();
+  const y = useMotionValue(0);
+  const [ready, arm] = useState(false);
+  useMotionValueEvent(y, "change", (v) => arm(v >= threshold));
+  const angle = useTransform(y, (v) => v * 4.6);
+  const progress = useTransform(y, [0, threshold], [0.45, 1]);
+  const offset = useTransform(y, [0, 68], [0, -11]);
+  const veil = useTransform(y, [0, threshold], [0.25, 0]);
+  const [sync, load] = useState(false);
+  const [count, set] = useState(0);
+  const start = useRef<{
+    id: number;
+    offset: number;
+    origin: number;
+    scale: number;
+  } | null>(null);
   useEffect(() => {
-    if (!active || !demo) return;
-    const sequence = [
-      [240, () => pull(27)],
-      [690, () => pull(56)],
-      [
-        1060,
-        () => {
-          pull(41);
-          load(true);
-        },
-      ],
-    ] as [number, () => void][];
+    if (!active || !demo || reduced) return;
     const play = () =>
-      sequence.map(([time, run]) => window.setTimeout(run, time / speed));
-    let timers = play();
+      animate(y, [0, 18, 31, 27, 46, 61, 56, 41], {
+        duration: 1.28 / speed,
+        times: [0, 0.18, 0.3, 0.39, 0.56, 0.77, 0.86, 1],
+        ease: "easeInOut",
+        onComplete: () => load(true),
+      });
+    let action = play();
     const loop = window.setInterval(() => {
-      timers = play();
-    }, 3650 / speed);
+      action = play();
+    }, 3320 / speed);
     return () => {
       clearInterval(loop);
-      timers.forEach(clearTimeout);
+      action.stop();
+      if (!start.current) animate(y, 0, { duration: 0.17 / speed });
     };
-  }, [active, demo, speed]);
-
+  }, [active, demo, reduced, speed, y]);
   useEffect(() => {
     if (!sync || !active) return;
-    const id = setTimeout(() => {
+    const timer = window.setTimeout(() => {
       load(false);
       set((v) => v + 1);
-      pull(0);
+      if (reduced) y.jump(0);
+      else
+        animate(y, 0, {
+          type: "spring",
+          stiffness: stiffness * speed * speed,
+          damping: damping * speed,
+          mass,
+        });
     }, 870 / speed);
-    return () => clearTimeout(id);
-  }, [sync, speed, active]);
-  const update = () => {
-    pull(41);
-    load(true);
-  };
+    return () => clearTimeout(timer);
+  }, [active, sync, reduced, y, speed, stiffness, damping, mass]);
+  function move(e: React.PointerEvent<HTMLButtonElement>) {
+    const p = start.current;
+    if (!p || p.id !== e.pointerId) return;
+    const delta = (e.clientY - p.origin) * p.scale;
+    y.set(Math.max(0, 68 * Math.tanh((p.offset + delta) / 78)));
+  }
+  function settle(ok: boolean) {
+    start.current = null;
+    load(ok);
+    if (reduced) y.jump(ok ? 41 : 0);
+    else
+      animate(y, ok ? 41 : 0, {
+        ...spring,
+        velocity: Math.min(100, Math.max(-250, y.getVelocity())),
+      });
+  }
   return (
     <div
       style={{
@@ -110,66 +142,77 @@ export default function PullToRefresh({
         height: 140,
         overflow: "hidden",
         background:
-          "repeating-radial-gradient(ellipse at 90% 50%,#ff6229 0,#ee511e 7px,#ff9e22 15px)",
+          "radial-gradient(ellipse at 80% -4%,#ffe577,transparent 35%),radial-gradient(ellipse at 0% 50%,#e7372d,transparent 53%),repeating-radial-gradient(ellipse at 90% 50%,#ff6229 0,#ed5627 11px,#ff9e22 24px)",
       }}
     >
       <motion.span
         style={{
+          position: "absolute",
+          inset: 0,
+          background: "#381e10",
+          opacity: veil,
+        }}
+      />
+      <motion.span
+        style={{
           ...center,
           position: "absolute",
-          top: 8,
           left: 108,
+          top: 8,
           width: 25,
           height: 25,
           background: "white",
-          borderRadius: 20,
+          borderRadius: 24,
+          scale: progress,
+          rotate: angle,
+          boxShadow: "0 3px 5px #78241135",
         }}
-        animate={{ rotate: sync ? 360 : y * 4 }}
-        transition={
-          sync
-            ? { repeat: Infinity, duration: 0.72 / speed, ease: "linear" }
-            : spring
-        }
       >
-        <RefreshCw size={14} />
+        <motion.span
+          style={{ display: "flex" }}
+          animate={{ rotate: sync && !reduced ? 360 : 0 }}
+          transition={
+            sync
+              ? { repeat: Infinity, duration: 0.7 / speed, ease: "linear" }
+              : { duration: 0 }
+          }
+        >
+          <RefreshCw size={14} />
+        </motion.span>
       </motion.span>
       <motion.button
+        type="button"
         onPointerDown={(e) => {
-          if (sync) return;
-          start.current = e.clientY;
+          if (!e.isPrimary || e.button !== 0 || sync) return;
+          y.stop();
+          start.current = {
+            id: e.pointerId,
+            origin: e.clientY,
+            scale: 242 / e.currentTarget.getBoundingClientRect().width,
+            offset: 78 * Math.atanh(Math.min(0.99, Math.max(0, y.get() / 68))),
+          };
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
-        onPointerMove={(e) => {
-          if (start.current !== null)
-            pull(
-              Math.max(
-                0,
-                65 *
-                  Math.tanh(
-                    ((e.clientY - start.current) * 242) /
-                      e.currentTarget.getBoundingClientRect().width /
-                      80,
-                  ),
-              ),
-            );
+        onPointerMove={move}
+        onPointerCancel={(e) => {
+          if (start.current?.id === e.pointerId) settle(false);
         }}
-        onPointerCancel={() => {
-          start.current = null;
-          pull(0);
+        onLostPointerCapture={(e) => {
+          if (start.current?.id === e.pointerId) settle(false);
         }}
-        onPointerUp={() => {
-          start.current = null;
-          if (y >= threshold) update();
-          else pull(0);
+        onPointerUp={(e) => {
+          if (start.current?.id !== e.pointerId) return;
+          move(e);
+          settle(y.get() >= threshold);
         }}
         onClick={(e) => {
-          if (e.detail === 0) update();
+          if (!e.detail && !sync) settle(true);
         }}
         aria-label="Refresh balance"
-        animate={{ y }}
-        transition={spring}
+        aria-busy={sync}
         style={{
           ...action,
+          y,
           display: "block",
           justifyItems: "stretch",
           position: "absolute",
@@ -184,17 +227,28 @@ export default function PullToRefresh({
           cursor: "grab",
         }}
       >
-        <span
-          style={{ ...row, justifyContent: "space-between", color: "#cccccd" }}
+        <motion.span
+          style={{
+            ...row,
+            y: offset,
+            justifyContent: "space-between",
+            color: "#cccccd",
+          }}
         >
-          Total balance <ArrowUpRight size={16} />
-        </span>
+          {sync
+            ? "Refreshing…"
+            : ready
+              ? "Release to refresh"
+              : "Total balance"}{" "}
+          <ArrowUpRight size={16} />
+        </motion.span>
         <motion.span
           key={count}
-          initial={{ opacity: 0.6, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
+          initial={count && !reduced ? { opacity: 0.35 } : false}
+          animate={{ opacity: 1 }}
           style={{
             display: "block",
+            y: offset,
             fontSize: 31,
             letterSpacing: "-.055em",
             fontWeight: 550,
@@ -213,13 +267,7 @@ export default function PullToRefresh({
             fontSize: 11,
           }}
         >
-          {sync
-            ? "Refreshing…"
-            : y >= threshold
-              ? "Release to refresh"
-              : count
-                ? "Up to date"
-                : "↑ 2.42%"}
+          {count ? "Up to date" : "↑ 2.42%"}
         </span>
       </motion.button>
     </div>

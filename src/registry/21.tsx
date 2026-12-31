@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
   Plus,
@@ -64,6 +64,28 @@ export default function RadialMenu({
 
   const [open, expand] = useState(false),
     [current, set] = useState(-1);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [highlight, point] = useState(-1);
+  const touch = useRef<{
+    id: number;
+    startX: number;
+    startY: number;
+    drag: boolean;
+  } | null>(null);
+  function nearest(e: React.PointerEvent<HTMLButtonElement>) {
+    const r = e.currentTarget.parentElement!.getBoundingClientRect();
+    const x = ((e.clientX - r.left) * 273) / r.width - 136.5,
+      y = ((e.clientY - r.top) * 218) / r.height - 162;
+    if (Math.hypot(x, y) < 45 || Math.hypot(x, y) > 153 || y > 44) return -1;
+    return Math.round((Math.atan2(Math.max(0, -y), -x) / Math.PI) * 4);
+  }
+  function cancel(e: React.PointerEvent<HTMLButtonElement>) {
+    if (touch.current?.id === e.pointerId) {
+      touch.current = null;
+      point(-1);
+      expand(false);
+    }
+  }
   const icons = [Type, Paperclip, Camera, Mic, Picture];
   const labels = ["Text", "Attach", "Camera", "Voice", "Photo"];
   const Tool = icons[current] ?? Plus;
@@ -101,13 +123,66 @@ export default function RadialMenu({
     <div
       style={{ ...center, width: 273, height: 218, position: "relative" }}
       onKeyDown={(e) => {
-        if (e.key === "Escape") expand(false);
+        if (e.key === "Escape") {
+          expand(false);
+          trigger.current?.focus();
+        }
+        if (open && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+          e.preventDefault();
+          const items = Array.from(
+            e.currentTarget.querySelectorAll("button"),
+          ).slice(1);
+          const i = items.indexOf(e.target as HTMLButtonElement);
+          items[
+            i < 0 ? 2 : (i + (e.key === "ArrowRight" ? 1 : 4)) % 5
+          ]?.focus();
+        }
       }}
     >
       <motion.button
         aria-label={labels[current] || "Add"}
         aria-expanded={open}
-        onClick={() => expand(!open)}
+        ref={trigger}
+        onPointerDown={(e) => {
+          if (e.button !== 0 || !e.isPrimary) return;
+          touch.current = {
+            id: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            drag: false,
+          };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          const t = touch.current;
+          if (!t || t.id !== e.pointerId) return;
+          if (
+            !t.drag &&
+            Math.hypot(e.clientX - t.startX, e.clientY - t.startY) < 6
+          )
+            return;
+          t.drag = true;
+          expand(true);
+          point(nearest(e));
+        }}
+        onPointerUp={(e) => {
+          const t = touch.current;
+          if (!t || t.id !== e.pointerId) return;
+          touch.current = null;
+          point(-1);
+          if (!t.drag) {
+            expand(!open);
+            return;
+          }
+          const choice = nearest(e);
+          if (choice >= 0) set(choice);
+          expand(false);
+        }}
+        onPointerCancel={cancel}
+        onLostPointerCapture={cancel}
+        onClick={(e) => {
+          if (!e.detail) expand(!open);
+        }}
         animate={{
           y: open ? 53 : 0,
           rotate: open ? 135 : 0,
@@ -124,6 +199,7 @@ export default function RadialMenu({
           color: "white",
           position: "absolute",
           zIndex: 2,
+          touchAction: "none",
         }}
       >
         {open ? <Plus size={27} /> : <Tool size={27} />}
@@ -138,16 +214,31 @@ export default function RadialMenu({
                 aria-label={labels[i]}
                 onClick={() => {
                   set(i);
+                  trigger.current?.focus();
                   expand(false);
                 }}
-                initial={{ x: 0, y: 53, scale: 0 }}
+                initial={{ x: 0, y: 53, scale: 0, rotate: (2 - i) * -18 }}
                 animate={{
                   x: -Math.cos(angle) * 91,
                   y: 53 - Math.sin(angle) * 91,
-                  scale: 1,
+                  scale: highlight === i ? 1.19 : 1,
+                  rotate: 0,
+                  color: highlight === i ? accent : "#17181a",
                 }}
-                exit={{ x: 0, y: 40, scale: 0 }}
-                transition={{ ...spring, delay: (i * 0.034) / speed }}
+                exit={{
+                  x: 0,
+                  y: 16,
+                  scale: 0,
+                  transition: {
+                    duration: 0.16 / speed,
+                    delay: (Math.abs(2 - i) * 0.012) / speed,
+                  },
+                }}
+                transition={{
+                  ...spring,
+                  delay: (Math.abs(2 - i) * 0.031) / speed,
+                  scale: spring,
+                }}
                 whileHover={{ scale: 1.13 }}
                 whileTap={{ scale: 0.9 }}
                 style={{

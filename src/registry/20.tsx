@@ -87,9 +87,23 @@ export default function ElasticSidebar({
       initial={false}
       animate={{ width: open ? 191 : 58 }}
       transition={{ ...spring }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") show(false);
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+          e.preventDefault();
+          show(e.key === "ArrowRight");
+        }
+        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault();
+          const next = (selected + (e.key === "ArrowUp" ? 2 : 1)) % 3;
+          set(next);
+          e.currentTarget.querySelectorAll("button")[next + 1]?.focus();
+        }
+      }}
       style={{
         ...panel,
         background: "#191a1c",
+        position: "relative",
         color: "white",
         padding: 9,
         overflow: "hidden",
@@ -114,8 +128,30 @@ export default function ElasticSidebar({
         }}
       >
         <PanelLeft size={19} style={{ flexShrink: 0 }} />
-        {open && "Workspace"}
+        <motion.span
+          initial={false}
+          animate={{ opacity: open ? 1 : 0, x: open ? 0 : -10 }}
+          transition={{ duration: 0.13 / speed }}
+        >
+          Workspace
+        </motion.span>
       </button>
+      <motion.span
+        aria-hidden
+        initial={false}
+        animate={{ y: selected * 41 }}
+        transition={spring}
+        style={{
+          position: "absolute",
+          left: 9,
+          top: 49,
+          right: 9,
+          height: 38,
+          borderRadius: 11,
+          background: "#343438",
+          boxShadow: "inset 0 1px #ffffff09,0 2px 4px #11111426",
+        }}
+      />
       {[Inbox, SquareStack, Settings2].map((Icon, i) => {
         const label = ["Inbox", "Collections", "Settings"][i];
         return (
@@ -133,16 +169,28 @@ export default function ElasticSidebar({
               gap: 13,
               marginTop: 3,
               paddingLeft: 10,
-              background: i === selected ? "#323234" : "transparent",
+              background: "transparent",
+              position: "relative",
+              whiteSpace: "nowrap",
               fontSize: 13,
               fontWeight: 500,
             }}
           >
-            <Icon
-              size={19}
-              color={i === selected ? accent : "#dbdbdf"}
-              style={{ flexShrink: 0 }}
-            />
+            <motion.span
+              style={{ display: "flex" }}
+              initial={false}
+              animate={{
+                scale: i === selected ? 1.08 : 1,
+                y: i === selected ? -1 : 0,
+              }}
+              transition={spring}
+            >
+              <Icon
+                size={19}
+                color={i === selected ? accent : "#dbdbdf"}
+                style={{ flexShrink: 0 }}
+              />
+            </motion.span>
             <motion.span
               initial={false}
               animate={{ opacity: open ? 1 : 0, x: open ? 0 : -9 }}

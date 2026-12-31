@@ -1,6 +1,14 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
-import { motion } from "motion/react";
+import { useState, useRef, useEffect, type PointerEvent } from "react";
+import {
+  motion,
+  animate,
+  useReducedMotion,
+  useMotionValue,
+  useMotionValueEvent,
+  useTransform,
+  type MotionValue,
+} from "motion/react";
 import {
   Heart,
   Share,
@@ -12,15 +20,117 @@ import {
 export const info = {
   hint: "Swipe the post left or right",
   description:
-    "Drag right to share or left to like. Each side reveals a different response as the post moves.",
+    "Friction builds as a swipe reveals an action. Drag past the color change and release to like or share, or reverse before letting go.",
   accent: "#1686eb",
   category: "Gestures",
   spring: [450, 36, 1],
   threshold: 48,
 };
+const row = { display: "flex", alignItems: "center" };
+const center = { display: "grid", placeItems: "center" };
+const shareColor = "#f47718";
+function Bubble({
+  left,
+  x,
+  threshold,
+  color,
+  speed,
+}: {
+  left: boolean;
+  x: MotionValue<number>;
+  threshold: number;
+  color: string;
+  speed: number;
+}) {
+  const reduced = useReducedMotion();
+  const [armed, arm] = useState(false);
+  const travel = useTransform(x, (v) => Math.max(0, left ? v : -v));
+  const shift = useTransform(travel, (v) => ((left ? 1 : -1) * v) / 2);
+  const scale = useTransform(travel, [0, 15, 29, 40], [0, 0.46, 0.86, 1]);
+  const opacity = useTransform(travel, [2, 21], [0, 1]);
+  const Action = left ? Share : Heart;
+  useMotionValueEvent(travel, "change", (v) => arm(v >= threshold));
+  return (
+    <motion.span
+      aria-hidden
+      style={{
+        ...center,
+        position: "absolute",
+        top: "calc(50% - 15px)",
+        left: left ? -15 : "auto",
+        right: left ? "auto" : -15,
+        x: shift,
+        opacity,
+        scale,
+        width: 30,
+        height: 30,
+        borderRadius: 20,
+        background: "white",
+        boxShadow: "0 2px 5px #14141b08",
+      }}
+    >
+      {!reduced && armed && !left && (
+        <motion.span
+          initial={{ scale: 0.5, opacity: 0.82 }}
+          animate={{ scale: 1.28, opacity: 0 }}
+          transition={{ duration: 0.265 / speed }}
+          style={{
+            position: "absolute",
+            inset: 1,
+            borderRadius: "50%",
+            border: "2px solid #e960b4",
+          }}
+        >
+          {Array.from({ length: 8 }, (_, i) => (
+            <i
+              key={i}
+              style={{
+                position: "absolute",
+                left: 11,
+                top: 11,
+                height: 2,
+                width: 2,
+                borderRadius: 2,
+                background: ["#a77eff", "#ffb61f", "#f558ad"][i % 3],
+                transform: "rotate(" + i * 45 + "deg) translateY(-15px)",
+              }}
+            />
+          ))}
+        </motion.span>
+      )}
+      <motion.span
+        initial={false}
+        animate={{
+          color: armed
+            ? left || reduced
+              ? color
+              : ["#fa1574", "#fa1574", color]
+            : "#17181b",
+          scale: armed && !reduced ? [0.82, 1.28, 1] : 1,
+          y: left && armed && !reduced ? [0, -2, 0] : 0,
+        }}
+        transition={{ duration: reduced ? 0 : (armed ? 0.26 : 0.08) / speed }}
+        style={{ display: "flex", position: "relative" }}
+      >
+        <Action size={16} strokeWidth={2.2} />
+        {!left && (
+          <motion.span
+            initial={false}
+            animate={{ opacity: armed && !reduced ? [1, 1, 0] : 0 }}
+            transition={{ duration: 0.24 / speed }}
+            style={{ position: "absolute", inset: 0 }}
+          >
+            <Heart size={16} fill="currentColor" />
+          </motion.span>
+        )}
+      </motion.span>
+    </motion.span>
+  );
+}
+
 export default function SwipeReactionPicker({
   demo = false,
-  accent = "#1686eb",
+  accent = info.accent,
   speed = 1,
   active = true,
   stiffness = 450,
@@ -37,165 +147,172 @@ export default function SwipeReactionPicker({
   mass?: number;
   threshold?: number;
 } = {}) {
-  const spring = {
-    type: "spring",
-    stiffness: stiffness * speed * speed,
-    damping: damping * speed,
-    mass,
-  } as const;
-  const panel = {
-    background: "white",
-    color: "#17181a",
-    borderRadius: 23,
-    boxShadow:
-      "0 15px 26px -12px #14162226,0 4px 10px -6px #14162221,0 0 0 1px #10101909",
-    fontSize: 13,
-  };
-  const center = { display: "grid", placeItems: "center" };
-  const row = { display: "flex", alignItems: "center" };
-  const action = {
-    display: "grid",
-    placeItems: "center",
-    border: "none",
-    background: "transparent",
-    color: "inherit",
-    padding: 0,
-    font: "inherit",
-    cursor: "pointer",
-    WebkitTapHighlightColor: "transparent",
-  } as const;
-
-  const [offset, move] = useState(0);
-  const [dragging, setDragging] = useState(false);
+  const reduced = useReducedMotion();
+  const x = useMotionValue(0);
   const [liked, like] = useState(false),
     [shared, share] = useState(false);
-  const toggle = (x: number) => (x > 0 ? share((v) => !v) : like((v) => !v));
-  const start = useRef<number | null>(null);
-  const release = (cancel = false) => {
-    if (start.current === null) return;
-    if (!cancel && Math.abs(offset) > threshold) toggle(offset);
+  const start = useRef<{
+    id: number;
+    origin: number;
+    offset: number;
+    scale: number;
+  } | null>(null);
+  const toggle = (value: number) =>
+    value > 0 ? share((v) => !v) : like((v) => !v);
+  function position(e: PointerEvent<HTMLDivElement>) {
+    const p = start.current;
+    if (!p || p.id !== e.pointerId) return;
+    const delta = (e.clientX - p.origin) * p.scale;
+    // Re-grab the moving paper without resetting its displacement.
+    // A reverse swipe consumes the previous release within its first 52px.
+    const inherited =
+      delta * p.offset < 0 ? Math.max(0, 1 - Math.abs(delta) / 52) : 1;
+    const raw = delta + p.offset * inherited;
+    x.set(82 * Math.tanh(raw / 82));
+    return delta;
+  }
+  function finish(e: PointerEvent<HTMLDivElement>, canceled = false) {
+    if (!start.current || start.current.id !== e.pointerId) return;
+    const delta = canceled ? 0 : (position(e) ?? 0);
+    const value = x.get();
     start.current = null;
-    move(0);
-    setDragging(false);
-  };
+    if (Math.abs(delta) > 3 && Math.abs(value) >= threshold) toggle(value);
+    if (reduced) x.jump(0);
+    else
+      animate(x, 0, {
+        type: "spring",
+        stiffness: stiffness * speed * speed,
+        damping: damping * speed,
+        mass,
+        velocity: Math.max(-390, Math.min(390, x.getVelocity())),
+      });
+  }
   useEffect(() => {
-    if (!active || !demo) return;
-    const sequence = [
-      [190, () => move(25)],
-      [320, () => move(57)],
-      [
-        1170,
-        () => {
-          move(0);
-          share(true);
-        },
-      ],
-      [1330, () => move(-31)],
-      [1440, () => move(-61)],
-      [
-        1870,
-        () => {
-          move(0);
-          like(true);
-        },
-      ],
-      [
-        2800,
-        () => {
-          like(false);
-          share(false);
-        },
-      ],
-    ] as [number, () => void][];
-    const play = () =>
-      sequence.map(([time, run]) => window.setTimeout(run, time / speed));
-    let timers = play();
+    if (!active || !demo || reduced) return;
+    const opening = Math.max(56, threshold + 7);
+    const path = [
+      [0, 0],
+      [0.11, 0],
+      [0.185, 0.33],
+      [0.27, 0.56],
+      [0.35, 0.78],
+      [0.43, 0.87],
+      [0.59, 0.94],
+      [0.76, 1],
+      [1.1, 1],
+      [1.18, 0.91],
+      [1.27, 0.74],
+      [1.35, 0.41],
+      [1.42, 0],
+      [1.46, 0],
+      [1.55, -0.45],
+      [1.6, -0.65],
+      [1.68, -0.91],
+      [1.78, -1.02],
+      [1.93, -1.1],
+      [2.18, -1.07],
+      [2.27, -1],
+      [2.35, -0.85],
+      [2.46, -0.29],
+      [2.53, 0],
+      [3.6, 0],
+    ];
+    const play = animate(
+      x,
+      path.map(([, v]) => v * opening),
+      {
+        duration: 3.6 / speed,
+        times: path.map(([t]) => t / 3.6),
+        ease: "linear",
+        repeat: Infinity,
+      },
+    );
+    const script = () => [
+      window.setTimeout(() => share(true), 1420 / speed),
+      window.setTimeout(() => like(true), 2530 / speed),
+      window.setTimeout(() => {
+        share(false);
+        like(false);
+      }, 3310 / speed),
+    ];
+    let timers = script();
     const loop = window.setInterval(() => {
-      timers = play();
-    }, 3650 / speed);
+      timers = script();
+    }, 3600 / speed);
     return () => {
-      clearInterval(loop);
+      play.stop();
       timers.forEach(clearTimeout);
+      clearInterval(loop);
+      if (!start.current) animate(x, 0, { duration: 0.18 / speed });
     };
-  }, [active, demo, speed]);
-
+  }, [active, demo, reduced, speed, x, threshold]);
   return (
     <div
       style={{
-        ...panel,
         position: "relative",
         width: 284,
         overflow: "hidden",
         background:
-          "linear-gradient(90deg,#ebecef,#b4b6bb 34%,#b4b6bb 66%,#ebecef)",
+          "linear-gradient(90deg,#ededee,#bbbcc0 30%,#bbbcc0 70%,#ededee)",
         borderRadius: 22,
+        color: "#15171a",
+        boxShadow:
+          "0 15px 26px -12px #14162226,0 4px 10px -6px #14162221,0 0 0 1px #10101909",
+        fontSize: 13,
       }}
     >
-      {[Share, Heart].map((Action, i) => {
-        const travel = Math.max(0, i ? -offset : offset);
-        const armed = travel > threshold;
-        return (
-          <motion.div
-            key={i}
-            aria-hidden
-            initial={false}
-            animate={{
-              x: i ? -travel / 2 : travel / 2,
-              scale: armed ? 1 : Math.min(0.94, travel / 47),
-              opacity: Math.min(1, travel / 28),
-            }}
-            transition={{ ...spring, x: dragging ? { duration: 0 } : spring }}
-            style={{
-              ...center,
-              position: "absolute",
-              top: "calc(50% - 15px)",
-              left: i ? "auto" : -15,
-              right: i ? -15 : "auto",
-              borderRadius: 24,
-              width: 30,
-              height: 30,
-              background: "white",
-              color: armed ? (i ? accent : "#f47718") : "#85868f",
-            }}
-          >
-            <Action size={16} strokeWidth={2.35} />
-          </motion.div>
-        );
-      })}
+      <Bubble
+        left
+        x={x}
+        threshold={threshold}
+        color={shareColor}
+        speed={speed}
+      />
+      <Bubble
+        left={false}
+        x={x}
+        threshold={threshold}
+        color={accent}
+        speed={speed}
+      />
       <motion.div
-        animate={{ x: offset }}
-        transition={dragging ? { duration: 0 } : spring}
         onPointerDown={(e) => {
-          if (e.button !== 0 || (e.target as Element).closest("button")) return;
-          start.current = e.clientX;
+          if (
+            !e.isPrimary ||
+            e.button !== 0 ||
+            (e.target as Element).closest("button")
+          )
+            return;
+          x.stop();
+          start.current = {
+            id: e.pointerId,
+            origin: e.clientX,
+            offset:
+              82 * Math.atanh(Math.max(-0.992, Math.min(0.992, x.get() / 82))),
+            scale: 284 / e.currentTarget.getBoundingClientRect().width,
+          };
           e.currentTarget.setPointerCapture(e.pointerId);
-          setDragging(true);
         }}
-        onPointerMove={(e) => {
-          if (start.current !== null) {
-            const x =
-              ((e.clientX - start.current) * 284) /
-              e.currentTarget.getBoundingClientRect().width;
-            move(Math.sign(x) * 82 * Math.tanh(Math.abs(x) / 78));
-          }
-        }}
-        onPointerUp={() => release()}
-        onLostPointerCapture={() => release(true)}
-        onPointerCancel={() => release(true)}
+        onPointerMove={position}
+        onPointerUp={(e) => finish(e)}
+        onPointerCancel={(e) => finish(e, true)}
+        onLostPointerCapture={(e) => finish(e, true)}
         style={{
-          padding: "18px 18px 15px",
+          x,
+          position: "relative",
+          padding: "14px 15px 8px",
           touchAction: "pan-y",
           userSelect: "none",
-          cursor: dragging ? "grabbing" : "grab",
-          background: "#fff",
-          borderRadius: dragging || offset ? 0 : 22,
+          cursor: "grab",
+          background: "white",
+          boxShadow: "0 0 18px #15161b1c",
         }}
       >
-        <div style={{ ...row, gap: 9 }}>
+        <div style={{ ...row, gap: 7 }}>
           <div
             style={{
-              width: 32,
-              height: 32,
+              width: 28,
+              height: 28,
               borderRadius: 18,
               background:
                 "radial-gradient(circle at 75% 10%,#ffecaa,transparent 40%),linear-gradient(145deg,#ffb856,#ff6253 40%,#613fa8 69%,#181629)",
@@ -203,57 +320,106 @@ export default function SwipeReactionPicker({
           />
           <strong style={{ fontWeight: 650 }}>Kian Cole</strong>
           <BadgeCheck
-            size={16}
+            size={15}
             color="white"
             fill="#1a9af2"
-            style={{ marginLeft: -7 }}
+            style={{ marginLeft: -5 }}
           />
-          <span style={{ color: "#909197", fontSize: 12 }}>2h</span>
-          <Ellipsis size={17} color="#888" style={{ marginLeft: "auto" }} />
+          <span style={{ color: "#888a92", fontSize: 11 }}>@kian · 2h</span>
+          <Ellipsis size={16} color="#888" style={{ marginLeft: "auto" }} />
         </div>
         <p
           style={{
-            fontSize: 14,
-            lineHeight: 1.45,
+            fontSize: 13,
+            lineHeight: 1.38,
             letterSpacing: "-.015em",
-            margin: "14px 0 15px",
+            margin: "9px 0",
             textAlign: "left",
           }}
         >
-          It’s the little details that make an interface feel alive.
+          First light over the ridge. Shot on 35mm just before sunrise.
         </p>
-        <div style={{ ...row, gap: 22, color: "#75777e", fontSize: 12 }}>
+        <svg
+          viewBox="0 0 254 69"
+          aria-hidden
+          style={{
+            display: "block",
+            width: "100%",
+            borderRadius: 10,
+            background:
+              "linear-gradient(170deg,#ab8aa1,#ffc391 55%,#ff8656 78%)",
+          }}
+        >
+          <circle cx={148} cy={35} r={17} fill="#ffefd1" />
+          <path
+            fill="#d78068"
+            d="M0 41l25 -15 16 4 16 -7 21 11 8 -3 25 6 28 4 27 -9 10 2 33 -10 45 17V69H0"
+          />
+          <path
+            fill="#96586a"
+            d="M0 43l35 -8 18 -6 24 9 6 -2 30 6 12 1 24 5 22 -7 9 -5 9 1 28 -9 21 -1 16 -6V69H0"
+          />
+          <path
+            fill="#523853"
+            d="M0 32l32 8 14 -1 30 9 19 2 13 6 12 -2 25 -1 21 -7 8 2 27 -8 12 -5 9 1 32 -11V69H0"
+          />
+          <path
+            fill="#262039"
+            d="M0 44l31 5 9 4 27 3 29 8 35 -1 27 -6 23 -1 48 -13 25 -9V69H0"
+          />
+        </svg>
+        <div
+          style={{
+            ...row,
+            gap: 23,
+            color: "#737780",
+            fontSize: 11.5,
+            marginTop: 4,
+          }}
+        >
           <span style={{ ...row, gap: 5 }}>
-            <MessageCircle size={16} /> 8
+            <MessageCircle size={15} />8
           </span>
-          {([Share, Heart] as const).map((Icon, i) => {
+          {[Share, Heart].map((Icon, i) => {
             const on = i ? liked : shared;
             return (
               <motion.button
+                type="button"
                 key={i}
                 aria-pressed={on}
                 aria-label={i ? "Like" : "Share"}
                 onClick={() => toggle(i ? -1 : 1)}
-                whileTap={{ scale: 0.85 }}
+                whileTap={{ scale: 0.88 }}
                 style={{
-                  ...action,
                   ...row,
+                  padding: 0,
+                  border: 0,
+                  background: "transparent",
                   gap: 5,
-                  color: on ? (i ? accent : "#f47718") : "#75777e",
-                  minHeight: 24,
+                  font: "inherit",
+                  color: on ? (i ? accent : shareColor) : "#737780",
+                  minHeight: 28,
+                  cursor: "pointer",
                 }}
               >
                 <motion.span
                   style={{ display: "flex" }}
                   animate={{
-                    scale: on ? [0.72, 1.38, 1] : 1,
-                    y: on && !i ? [0, -3, 0] : 0,
+                    scale: on && !reduced ? [0.78, 1.31, 1] : 1,
+                    y: on && !i && !reduced ? [0, -3, 0] : 0,
                   }}
-                  transition={{ duration: 0.34 / speed }}
+                  transition={{ duration: 0.33 / speed }}
                 >
-                  <Icon size={17} fill={on && i ? accent : "none"} />
+                  <Icon size={16} fill={on && i ? accent : "none"} />
                 </motion.span>
-                {(i ? 91 : 15) + Number(on)}
+                <motion.span
+                  key={String(on)}
+                  initial={reduced ? false : { y: on ? 5 : -5, opacity: 0.15 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  transition={{ duration: 0.16 / speed }}
+                >
+                  {(i ? 91 : 15) + Number(on)}
+                </motion.span>
               </motion.button>
             );
           })}

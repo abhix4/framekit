@@ -1,6 +1,14 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
-import { motion } from "motion/react";
+import {
+  animate,
+  motion,
+  useMotionValue,
+  useTransform,
+  useReducedMotion,
+  useMotionValueEvent,
+  AnimatePresence,
+} from "motion/react";
 import { LockKeyhole, LockKeyholeOpen, ChevronsRight } from "lucide-react";
 
 export const info = {
@@ -37,161 +45,240 @@ export default function SlideToUnlock({
     damping: damping * speed,
     mass,
   } as const;
-  const panel = {
-    background: "white",
-    color: "#17181a",
-    borderRadius: 23,
-    boxShadow:
-      "0 15px 26px -12px #14162226,0 4px 10px -6px #14162221,0 0 0 1px #10101909",
-    fontSize: 13,
-  };
-  const row = { display: "flex", alignItems: "center" };
-  const action = {
-    display: "grid",
-    placeItems: "center",
-    border: "none",
-    background: "transparent",
-    color: "inherit",
-    padding: 0,
-    font: "inherit",
-    cursor: "pointer",
-    WebkitTapHighlightColor: "transparent",
-  } as const;
-
-  const [x, move] = useState(0),
-    [done, set] = useState(false);
-  const start = useRef<number | null>(null);
-  const [drag, pull] = useState(false);
-  const release = (ok: boolean) => {
-    start.current = null;
-    pull(false);
-    move(ok ? 184 : 0);
-    set(ok);
-  };
+  const max = 184;
+  const [done, finish] = useState(false);
+  const [armed, arm] = useState(false);
+  const [pressed, press] = useState(false);
+  const reduced = useReducedMotion();
+  const x = useMotionValue(0);
+  const pointer = useRef<{
+    id: number;
+    origin: number;
+    offset: number;
+    scale: number;
+  } | null>(null);
+  const progress = useTransform(x, [0, max], [0, 1]);
+  const hint = useTransform(x, [0, max * 0.41], [1, 0]);
+  const shift = useTransform(x, [0, max], [0, 20]);
+  const chevron = useTransform(x, [max * 0.48, max * 0.73], [0.7, 0]);
+  useMotionValueEvent(x, "change", (v) => arm(v >= threshold));
+  function settle(ok: boolean) {
+    pointer.current = null;
+    press(false);
+    finish(ok);
+    const target = ok ? max : 0;
+    if (reduced) x.jump(target);
+    else
+      animate(x, target, {
+        ...spring,
+        velocity: Math.max(-350, Math.min(350, x.getVelocity())),
+      });
+  }
+  function slide(e: React.PointerEvent<HTMLDivElement>) {
+    const p = pointer.current;
+    if (!p || p.id !== e.pointerId) return 0;
+    const delta = (e.clientX - p.origin) * p.scale;
+    x.set(Math.min(max, Math.max(0, p.offset + delta)));
+    return delta;
+  }
   useEffect(() => {
-    if (!active || !demo) return;
-    const sequence = [
-      [220, () => move(64)],
-      [740, () => move(121)],
-      [1230, () => move(161)],
+    if (!active || !demo || reduced) return;
+    const path = animate(
+      x,
       [
-        1620,
-        () => {
-          move(184);
-          set(true);
-        },
+        0,
+        0,
+        max * 0.16,
+        max * 0.4,
+        max * 0.46,
+        max * 0.38,
+        max * 0.52,
+        max * 0.96,
+        max,
+        max,
+        max,
+        0,
+        0,
       ],
-      [
-        2800,
-        () => {
-          move(0);
-          set(false);
-        },
-      ],
-    ] as [number, () => void][];
-    const play = () =>
-      sequence.map(([time, run]) => window.setTimeout(run, time / speed));
-    let timers = play();
+      {
+        duration: 3.75 / speed,
+        times: [
+          0, 0.032, 0.099, 0.188, 0.226, 0.294, 0.342, 0.444, 0.495, 0.72,
+          0.747, 0.884, 1,
+        ],
+        repeat: Infinity,
+        ease: "easeInOut",
+      },
+    );
+    const script = () => [
+      window.setTimeout(() => press(true), 60 / speed),
+      window.setTimeout(() => {
+        finish(true);
+        press(false);
+      }, 1750 / speed),
+      window.setTimeout(() => finish(false), 2800 / speed),
+    ];
+    let timers = script();
     const loop = window.setInterval(() => {
-      timers = play();
-    }, 3650 / speed);
+      timers = script();
+    }, 3750 / speed);
     return () => {
-      clearInterval(loop);
+      path.stop();
       timers.forEach(clearTimeout);
+      clearInterval(loop);
+      if (!pointer.current) {
+        press(false);
+        finish(false);
+        animate(x, 0, { duration: 0.23 / speed });
+      }
     };
-  }, [active, demo, speed]);
-
+  }, [active, demo, reduced, speed, x]);
   return (
     <div
+      onPointerDown={(e) => {
+        if (e.button !== 0 || !e.isPrimary || done) return;
+        const r = e.currentTarget.getBoundingClientRect();
+        const scale = 242 / r.width;
+        if (
+          (e.clientX - r.left) * scale > 84 &&
+          !(e.target as Element).closest("button")
+        )
+          return;
+        x.stop();
+        pointer.current = {
+          id: e.pointerId,
+          origin: e.clientX,
+          offset: x.get(),
+          scale,
+        };
+        press(true);
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={slide}
+      onPointerUp={(e) => {
+        if (pointer.current?.id === e.pointerId) {
+          const travel = slide(e);
+          settle(travel > 4 && x.get() >= threshold);
+        } else if (
+          done &&
+          e.isPrimary &&
+          e.button === 0 &&
+          (e.target as Element).closest("button")
+        )
+          settle(false);
+      }}
+      onLostPointerCapture={(e) => {
+        if (pointer.current?.id === e.pointerId) settle(false);
+      }}
+      onPointerCancel={(e) => {
+        if (pointer.current?.id === e.pointerId) settle(false);
+      }}
       style={{
-        ...row,
-        ...panel,
-        width: 242,
-        height: 58,
         position: "relative",
-        padding: 5,
-        borderRadius: 36,
-        background: "#dde1e6",
-        boxShadow:
-          "inset 0 2px 5px #1c2b4320,inset 0 1px 1px #1c2b430a,0 1px 2px white",
+        display: "grid",
+        placeItems: "center",
         overflow: "hidden",
+        height: 58,
+        width: 242,
+        borderRadius: 32,
+        background: "#dde1e6",
+        touchAction: "pan-y",
+        userSelect: "none",
+        boxShadow: "inset 0 2px 4px #18192512,0 1px 1px #fff",
       }}
     >
       <motion.span
-        animate={{ opacity: done ? 1 : Math.min(1, x / 165) }}
         style={{
           position: "absolute",
           inset: 0,
-          background: "linear-gradient(105deg," + accent + "88," + accent + ")",
+          opacity: progress,
+          background: "linear-gradient(105deg," + accent + "cc," + accent + ")",
         }}
       />
-      <span
+      <motion.span
         style={{
-          ...row,
-          width: "100%",
-          justifyContent: "center",
-          gap: 10,
-          position: "relative",
-          fontWeight: 560,
+          opacity: hint,
+          x: shift,
+          paddingLeft: 28,
+          color: "#535760",
           fontSize: 14,
-          letterSpacing: "-.025em",
-          color: done ? "white" : "#545760",
-          opacity: done ? 1 : 1 - x / 63,
-          transform: done ? "translateX(-13px)" : "translateX(15px)",
+          fontWeight: 560,
+          letterSpacing: "-.02em",
         }}
       >
-        {done ? "Unlocked" : "Slide to unlock"}
-        {!done && <ChevronsRight size={14} />}
-      </span>
-      <motion.button
-        aria-label={done ? "Lock" : "Slide to unlock"}
-        onPointerDown={(e) => {
-          if (done) return;
-          start.current = e.clientX;
-          pull(true);
-          e.currentTarget.setPointerCapture(e.pointerId);
-        }}
-        onPointerMove={(e) => {
-          if (start.current !== null)
-            move(
-              Math.min(
-                184,
-                Math.max(
-                  0,
-                  ((e.clientX - start.current) * 48) /
-                    e.currentTarget.getBoundingClientRect().width,
-                ),
-              ),
-            );
-        }}
-        onPointerUp={() => {
-          if (drag) release(x > threshold);
-          else if (done) release(false);
-        }}
-        onPointerCancel={() => release(false)}
-        onClick={(e) => {
-          if (!e.detail) release(!done);
-        }}
-        animate={{ x, rotate: drag ? x / 10 : 0 }}
-        transition={drag ? { duration: 0 } : spring}
+        Slide to unlock
+      </motion.span>
+      <motion.span
         style={{
-          ...action,
-          ...panel,
+          opacity: chevron,
           position: "absolute",
-          borderRadius: "50%",
+          right: 16,
+          color: "#535760",
+        }}
+      >
+        <ChevronsRight size={16} />
+      </motion.span>
+      <AnimatePresence>
+        {done && (
+          <motion.span
+            initial={{ opacity: 0, x: reduced ? 0 : -29 }}
+            animate={{ opacity: 1, x: -13 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.17 / speed }}
+            style={{
+              position: "absolute",
+              color: "white",
+              fontSize: 14,
+              fontWeight: 580,
+            }}
+          >
+            Unlocked
+          </motion.span>
+        )}
+      </AnimatePresence>
+      <motion.button
+        type="button"
+        aria-label={done ? "Lock" : "Slide to unlock"}
+        onClick={(e) => {
+          if (!e.detail) settle(!done);
+        }}
+        initial={false}
+        animate={{ scale: pressed && !reduced ? 1.085 : 1 }}
+        transition={spring}
+        style={{
+          x,
+          position: "absolute",
+          left: 5,
+          border: 0,
+          padding: 0,
           width: 48,
           height: 48,
-          cursor: "grab",
+          background: "white",
+          color: armed || done ? accent : "#15161a",
+          borderRadius: "50%",
+          display: "grid",
+          placeItems: "center",
+          cursor: done ? "pointer" : "grab",
           touchAction: "pan-y",
-          boxShadow:
-            "0 2px 5px #14142d24,0 6px 13px #14142d1a,inset 0 1px 3px #fff",
+          boxShadow: "0 2px 5px #11122120,0 4px 10px #14142e15",
         }}
       >
-        {done || x > threshold ? (
-          <LockKeyholeOpen size={18} color={accent} />
-        ) : (
-          <LockKeyhole size={18} />
-        )}
+        <AnimatePresence initial={false}>
+          <motion.span
+            key={String(done || armed)}
+            initial={{ scale: 0.35, opacity: 0, rotate: reduced ? 0 : -22 }}
+            animate={{ scale: 1, opacity: 1, rotate: 0 }}
+            exit={{ opacity: 0, scale: 0.55 }}
+            transition={{ duration: reduced ? 0 : 0.15 / speed }}
+            style={{ position: "absolute", display: "flex" }}
+          >
+            {done || armed ? (
+              <LockKeyholeOpen size={21} />
+            ) : (
+              <LockKeyhole size={20} />
+            )}
+          </motion.span>
+        </AnimatePresence>
       </motion.button>
     </div>
   );

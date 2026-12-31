@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { LayoutGrid, Folder, Settings, ChevronDown, Check } from "lucide-react";
 
@@ -57,6 +57,7 @@ export default function MorphingNavbar({
 
   const [current, set] = useState(0),
     [open, show] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const labels = ["Overview", "Projects", "Settings"];
   const icons = [LayoutGrid, Folder, Settings];
   const Current = icons[current];
@@ -94,17 +95,40 @@ export default function MorphingNavbar({
     <motion.div
       initial={false}
       animate={{
-        width: open ? 227 : 179,
+        width: open ? 227 : [162, 151, 149][current],
         height: open ? 183 : 54,
         borderRadius: open ? 24 : 29,
       }}
-      transition={spring}
+      transition={{
+        ...spring,
+        width: { ...spring, delay: open ? 0 : 0.045 / speed },
+        height: { ...spring, delay: open ? 0.035 / speed : 0 },
+      }}
       style={{ ...panel, overflow: "hidden", padding: 6 }}
       onKeyDown={(e) => {
-        if (e.key === "Escape") show(false);
+        if (e.key === "Escape") {
+          show(false);
+          trigger.current?.focus();
+        }
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          const container = e.currentTarget;
+          if (!open) show(true);
+          const target = e.target;
+          requestAnimationFrame(() => {
+            const rows = Array.from(container.querySelectorAll("button")).slice(
+              1,
+            );
+            const i = rows.indexOf(target as HTMLButtonElement);
+            rows[
+              i < 0 ? current : (i + (e.key === "ArrowDown" ? 1 : 2)) % 3
+            ]?.focus();
+          });
+        }
       }}
     >
       <button
+        ref={trigger}
         style={{
           ...action,
           ...row,
@@ -117,8 +141,19 @@ export default function MorphingNavbar({
         aria-expanded={open}
         onClick={() => show(!open)}
       >
-        <Current size={18} color={accent} />
-        {labels[current]}
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.span
+            key={current}
+            style={{ ...row, gap: 9, whiteSpace: "nowrap" }}
+            initial={{ opacity: 0, y: 8, filter: "blur(3px)" }}
+            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+            exit={{ opacity: 0, y: -7, filter: "blur(3px)" }}
+            transition={{ duration: 0.18 / speed }}
+          >
+            <Current size={18} color={accent} />
+            {labels[current]}
+          </motion.span>
+        </AnimatePresence>
         <motion.span
           animate={{ rotate: open ? 180 : 0 }}
           transition={spring}
@@ -134,15 +169,20 @@ export default function MorphingNavbar({
             return (
               <motion.button
                 key={i}
-                initial={{ y: -10, opacity: 0 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
+                initial={{ y: -12, opacity: 0, scale: 0.955 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{
+                  opacity: 0,
+                  y: -6,
+                  transition: { duration: 0.095 / speed },
+                }}
                 transition={{
                   duration: 0.19 / speed,
-                  delay: (i * 0.04) / speed,
+                  delay: (0.048 + i * 0.032) / speed,
                 }}
                 onClick={() => {
                   set(i);
+                  trigger.current?.focus();
                   show(false);
                 }}
                 style={{
@@ -155,6 +195,7 @@ export default function MorphingNavbar({
                   height: 41,
                   borderRadius: 14,
                 }}
+                whileTap={{ scale: 0.975 }}
                 whileHover={{ backgroundColor: "#f4f4f6" }}
               >
                 <Icon size={17} />

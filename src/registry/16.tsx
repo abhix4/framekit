@@ -1,6 +1,12 @@
 "use client";
-import { useState, useEffect } from "react";
-import { motion } from "motion/react";
+import { useState, useEffect, useRef } from "react";
+import {
+  motion,
+  animate,
+  useMotionValue,
+  useTransform,
+  useReducedMotion,
+} from "motion/react";
 import { Pin, RotateCcw } from "lucide-react";
 
 export const info = {
@@ -59,25 +65,87 @@ export default function FlickToDismiss({
     WebkitTapHighlightColor: "transparent",
   } as const;
 
-  const [exit, toss] = useState<{ x: number; y: number } | null>(null);
+  const [exit, toss] = useState(false),
+    [held, hold] = useState(false);
+  const x = useMotionValue(0),
+    y = useMotionValue(0);
+  const tilt = useTransform(x, [-230, 0, 230], [-31, -6, 24]);
+  const reduced = useReducedMotion();
+  const p = useRef<{
+    id: number;
+    left: number;
+    top: number;
+    scale: number;
+    vx: number;
+    vy: number;
+    ts: number;
+  } | null>(null);
+  function settle(dx: number, dy: number) {
+    p.current = null;
+    hold(false);
+    const length = Math.hypot(dx, dy);
+    const dismiss = length > threshold;
+    toss(dismiss);
+    const k = dismiss ? 335 / length : 0;
+    if (reduced) {
+      x.jump(dx * k);
+      y.jump(dy * k);
+    } else {
+      animate(x, dx * k, spring);
+      animate(y, dy * k, spring);
+    }
+  }
+  function move(e: React.PointerEvent<HTMLButtonElement>) {
+    const t = p.current;
+    if (!t || t.id !== e.pointerId) return;
+    const left = e.clientX * t.scale - t.left,
+      top = e.clientY * t.scale - t.top;
+    const dt = e.timeStamp - t.ts;
+    if (dt > 0 && (left !== x.get() || top !== y.get())) {
+      const weight = Math.min(1, dt / 32);
+      t.vx = t.vx * (1 - weight) + (weight * (left - x.get()) * 1000) / dt;
+      t.vy = t.vy * (1 - weight) + (weight * (top - y.get()) * 1000) / dt;
+      t.ts = e.timeStamp;
+    }
+    x.set(left);
+    y.set(top);
+  }
   useEffect(() => {
-    if (!active || !demo) return;
-    const sequence = [
-      [410, () => toss({ x: 290, y: -123 })],
-      [1480, () => toss(null)],
-    ] as [number, () => void][];
-    const play = () =>
-      sequence.map(([time, run]) => window.setTimeout(run, time / speed));
-    let timers = play();
+    if (!active || !demo || reduced) return;
+    const path = (v: typeof x, track: number[]) =>
+      animate(v, track, {
+        times: [0, 0.11, 0.21, 0.32, 0.38, 0.52, 0.66, 0.79, 0.87, 0.92, 1],
+        duration: 3.82 / speed,
+        ease: "easeInOut",
+        repeat: Infinity,
+      });
+    const a = path(x, [0, -27, -12, 13, 70, 315, 315, -11, 3, 0, 0]),
+      b = path(y, [0, 14, 8, -8, -32, -127, -127, 5, -1, 0, 0]);
+    const script = () => [
+      window.setTimeout(() => hold(true), 65 / speed),
+      window.setTimeout(() => {
+        hold(false);
+        toss(true);
+      }, 1460 / speed),
+      window.setTimeout(() => toss(false), 2520 / speed),
+    ];
+    let timers = script();
     const loop = window.setInterval(() => {
-      timers = play();
-    }, 3650 / speed);
+      timers = script();
+    }, 3820 / speed);
     return () => {
-      clearInterval(loop);
+      a.stop();
+      b.stop();
       timers.forEach(clearTimeout);
+      clearInterval(loop);
+      if (!p.current) {
+        hold(false);
+        toss(false);
+        animate(x, 0, { duration: 0.23 / speed });
+        animate(y, 0, { duration: 0.23 / speed });
+      }
     };
-  }, [active, demo, speed]);
-
+  }, [x, y, active, demo, speed, reduced]);
   return (
     <div
       style={{
@@ -98,7 +166,7 @@ export default function FlickToDismiss({
           fontSize: 13,
           color: "#555",
         }}
-        onClick={() => toss(null)}
+        onClick={() => settle(0, 0)}
         disabled={!exit}
       >
         <RotateCcw size={15} />
@@ -108,28 +176,58 @@ export default function FlickToDismiss({
         aria-label="Dismiss note"
         aria-hidden={!!exit}
         tabIndex={exit ? -1 : 0}
-        drag
-        dragMomentum={false}
-        onDragEnd={(e, { offset, velocity }) => {
-          if (e.type === "pointercancel") return;
-          const x = offset.x + 0.18 * velocity.x,
-            y = offset.y + 0.18 * velocity.y;
-          const d = Math.hypot(x, y);
-          if (d > threshold) toss({ x: (350 * x) / d, y: (350 * y) / d });
+
+        onPointerDown={(e) => {
+          if (e.button !== 0 || !e.isPrimary) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          x.stop();
+          y.stop();
+          hold(true);
+          const scale =
+            290 / e.currentTarget.parentElement!.getBoundingClientRect().width;
+          p.current = {
+            id: e.pointerId,
+            left: e.clientX * scale - x.get(),
+            top: e.clientY * scale - y.get(),
+            scale,
+            vx: 0,
+            vy: 0,
+            ts: e.timeStamp,
+          };
+        }}
+        onPointerMove={move}
+        onPointerUp={(e) => {
+          const t = p.current;
+          if (!t || t.id !== e.pointerId) return;
+          move(e);
+          const coast =
+            e.timeStamp - t.ts > 85 || Math.hypot(x.get(), y.get()) < 9
+              ? 0
+              : 0.135;
+          settle(x.get() + coast * t.vx, y.get() + coast * t.vy);
+        }}
+        onPointerCancel={(e) => {
+          if (p.current?.id === e.pointerId) settle(0, 0);
+        }}
+        onLostPointerCapture={(e) => {
+          if (p.current?.id === e.pointerId) settle(0, 0);
         }}
         onClick={(e) => {
-          if (!e.detail) toss({ x: 290, y: 133 });
+          if (!e.detail) settle(290, -133);
         }}
-        dragSnapToOrigin
+        initial={false}
         animate={{
-          x: exit?.x ?? 0,
-          y: exit?.y ?? 0,
-          rotate: exit ? 27 : -6,
+          scale: held && !reduced ? 1.065 : 1,
           opacity: exit ? 0 : 1,
+          boxShadow: held
+            ? "0 21px 29px -10px #48380245"
+            : "0 10px 21px -8px #48380230",
         }}
-        whileDrag={{ scale: 1.07, rotate: 2 }}
-        transition={spring}
+        transition={{ ...spring, opacity: { duration: 0.24 / speed } }}
         style={{
+          x,
+          y,
+          rotate: tilt,
           ...action,
           ...panel,
           pointerEvents: exit ? "none" : "auto",

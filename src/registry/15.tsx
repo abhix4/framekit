@@ -1,6 +1,14 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
-import { motion } from "motion/react";
+import {
+  animate,
+  motion,
+  useMotionValue,
+  useTransform,
+  useReducedMotion,
+  useMotionValueEvent,
+  AnimatePresence,
+} from "motion/react";
 import { ChevronRight, Check, ArrowRight } from "lucide-react";
 
 export const info = {
@@ -37,76 +45,121 @@ export default function SwipeToConfirm({
     damping: damping * speed,
     mass,
   } as const;
-  const panel = {
-    background: "white",
-    color: "#17181a",
-    borderRadius: 23,
-    boxShadow:
-      "0 15px 26px -12px #14162226,0 4px 10px -6px #14162221,0 0 0 1px #10101909",
-    fontSize: 13,
-  };
-  const center = { display: "grid", placeItems: "center" };
-  const action = {
-    display: "grid",
-    placeItems: "center",
-    border: "none",
-    background: "transparent",
-    color: "inherit",
-    padding: 0,
-    font: "inherit",
-    cursor: "pointer",
-    WebkitTapHighlightColor: "transparent",
-  } as const;
-
-  const [done, finish] = useState(false),
-    [x, move] = useState(0);
-  const start = useRef<number | null>(null);
+  const max = 170;
+  const [done, finish] = useState(false);
+  const [armed, arm] = useState(false);
   const [pressed, press] = useState(false);
-  const release = (success: boolean) => {
-    start.current = null;
+  const reduced = useReducedMotion();
+  const x = useMotionValue(0);
+  const pointer = useRef<{
+    id: number;
+    origin: number;
+    offset: number;
+    scale: number;
+  } | null>(null);
+  const progress = useTransform(x, [0, max], [0, 1]);
+  const hint = useTransform(x, [0, max * 0.41], [1, 0]);
+  const shift = useTransform(x, [0, max], [0, 20]);
+  const chevron = useTransform(x, [max * 0.48, max * 0.73], [0.7, 0]);
+  useMotionValueEvent(x, "change", (v) => arm(v >= threshold));
+  function settle(ok: boolean) {
+    pointer.current = null;
     press(false);
-    finish(success);
-    move(success ? 170 : 0);
-  };
+    finish(ok);
+    const target = ok ? max : 0;
+    if (reduced) x.jump(target);
+    else
+      animate(x, target, {
+        ...spring,
+        velocity: Math.max(-350, Math.min(350, x.getVelocity())),
+      });
+  }
+  function slide(e: React.PointerEvent<HTMLDivElement>) {
+    const p = pointer.current;
+    if (!p || p.id !== e.pointerId) return 0;
+    const delta = (e.clientX - p.origin) * p.scale;
+    x.set(Math.min(max, Math.max(0, p.offset + delta)));
+    return delta;
+  }
   useEffect(() => {
-    if (!active || !demo) return;
-    const sequence = [
-      [200, () => move(76)],
-      [820, () => move(126)],
+    if (!active || !demo || reduced) return;
+    const path = animate(
+      x,
       [
-        1150,
-        () => {
-          move(170);
-          finish(true);
-        },
+        0,
+        0,
+        max * 0.16,
+        max * 0.4,
+        max * 0.46,
+        max * 0.38,
+        max * 0.52,
+        max * 0.96,
+        max,
+        max,
+        max,
+        0,
+        0,
       ],
-      [
-        2800,
-        () => {
-          move(0);
-          finish(false);
-        },
-      ],
-    ] as [number, () => void][];
-    const play = () =>
-      sequence.map(([time, run]) => window.setTimeout(run, time / speed));
-    let timers = play();
+      {
+        duration: 3.75 / speed,
+        times: [
+          0, 0.032, 0.099, 0.188, 0.226, 0.294, 0.342, 0.444, 0.495, 0.72,
+          0.747, 0.884, 1,
+        ],
+        repeat: Infinity,
+        ease: "easeInOut",
+      },
+    );
+    const script = () => [
+      window.setTimeout(() => press(true), 60 / speed),
+      window.setTimeout(() => {
+        finish(true);
+        press(false);
+      }, 1750 / speed),
+      window.setTimeout(() => finish(false), 2800 / speed),
+    ];
+    let timers = script();
     const loop = window.setInterval(() => {
-      timers = play();
-    }, 3650 / speed);
+      timers = script();
+    }, 3750 / speed);
     return () => {
-      clearInterval(loop);
+      path.stop();
       timers.forEach(clearTimeout);
+      clearInterval(loop);
+      if (!pointer.current) {
+        press(false);
+        finish(false);
+        animate(x, 0, { duration: 0.23 / speed });
+      }
     };
-  }, [active, demo, speed]);
-
+  }, [active, demo, reduced, speed, x]);
   return (
-    <div style={{ ...panel, width: 256, padding: 16, textAlign: "left" }}>
-      <span style={{ color: "#86868b", fontSize: 12 }}>
+    <div
+      style={{
+        width: 256,
+        padding: 16,
+        textAlign: "left",
+        background: "#fff",
+        color: "#17181a",
+        borderRadius: 23,
+        boxShadow:
+          "0 15px 26px -12px #14162226,0 4px 10px -6px #14162221,0 0 0 1px #10101909",
+      }}
+    >
+      <motion.span
+        key={String(done)}
+        initial={false}
+        animate={{ color: done ? accent : "#86868b" }}
+        style={{ fontSize: 12 }}
+      >
         {done ? "Transfer sent" : "Transfer amount"}
-      </span>
-      <div
+      </motion.span>
+      <motion.div
+        initial={false}
+        animate={{ scale: done && !reduced ? [1, 1.045, 1] : 1 }}
+        transition={{ duration: 0.32 / speed }}
         style={{
+          transformOrigin: "left",
           margin: "4px 0 18px",
           fontSize: 28,
           fontWeight: 600,
@@ -114,81 +167,148 @@ export default function SwipeToConfirm({
         }}
       >
         $128.00
-      </div>
+      </motion.div>
       <div
         onPointerDown={(e) => {
           if (e.button !== 0 || !e.isPrimary || done) return;
-          const bounds = e.currentTarget.getBoundingClientRect();
-          // Accept a re-grab as the handle springs back to the leading edge.
+          const r = e.currentTarget.getBoundingClientRect();
+          const scale = 224 / r.width;
           if (
-            ((e.clientX - bounds.left) * 224) / bounds.width > 84 &&
+            (e.clientX - r.left) * scale > 84 &&
             !(e.target as Element).closest("button")
           )
             return;
-          start.current = e.clientX;
-          e.currentTarget.setPointerCapture(e.pointerId);
+          x.stop();
+          pointer.current = {
+            id: e.pointerId,
+            origin: e.clientX,
+            offset: x.get(),
+            scale,
+          };
           press(true);
+          e.currentTarget.setPointerCapture(e.pointerId);
         }}
-        onPointerMove={(e) => {
-          if (start.current === null || !e.isPrimary) return;
-          const offset =
-            ((e.clientX - start.current) * 224) /
-            e.currentTarget.getBoundingClientRect().width;
-          move(Math.max(0, Math.min(170, offset)));
-        }}
+        onPointerMove={slide}
         onPointerUp={(e) => {
-          if (!e.isPrimary || e.button !== 0) return;
-          if (start.current !== null) {
-            const offset =
-              ((e.clientX - start.current) * 224) /
-              e.currentTarget.getBoundingClientRect().width;
-            release(offset >= threshold);
-          } else if (done && (e.target as Element).closest("button"))
-            release(false);
+          if (pointer.current?.id === e.pointerId) {
+            const travel = slide(e);
+            settle(travel > 4 && x.get() >= threshold);
+          } else if (
+            done &&
+            e.isPrimary &&
+            e.button === 0 &&
+            (e.target as Element).closest("button")
+          )
+            settle(false);
         }}
-        onLostPointerCapture={() => {
-          if (start.current !== null) release(false);
+        onLostPointerCapture={(e) => {
+          if (pointer.current?.id === e.pointerId) settle(false);
         }}
-        onPointerCancel={() => release(false)}
+        onPointerCancel={(e) => {
+          if (pointer.current?.id === e.pointerId) settle(false);
+        }}
         style={{
-          ...center,
-          touchAction: "pan-y",
-          height: 54,
           position: "relative",
-          borderRadius: 27,
+          display: "grid",
+          placeItems: "center",
+          overflow: "hidden",
+          height: 54,
+          width: 224,
+          borderRadius: 32,
           background: accent,
-          color: "#fff",
-          fontWeight: 550,
+          touchAction: "pan-y",
+          userSelect: "none",
+          boxShadow: "inset 0 2px 4px #18192512,0 1px 1px #fff",
         }}
       >
-        <span style={{ opacity: done ? 1 : 1 - x / 64 }}>
-          {done ? "Confirmed" : "Confirm"}
-        </span>
-        {!done && (
-          <ChevronRight
-            size={17}
-            style={{ position: "absolute", right: 16, opacity: 0.65 }}
-          />
-        )}
-        <motion.button
-          aria-label={done ? "Reset transfer" : "Slide to confirm"}
-          onClick={(e) => {
-            if (!e.detail) release(!done);
-          }}
-          animate={{ x }}
-          transition={pressed ? { duration: 0 } : spring}
+        <motion.span
           style={{
-            ...action,
-            ...panel,
-            width: 44,
-            height: 44,
             position: "absolute",
-            left: 5,
-            color: accent,
-            touchAction: "pan-y",
+            inset: 0,
+            opacity: progress,
+            background: "linear-gradient(100deg,#10164238,#ffffff24)",
+          }}
+        />
+        <motion.span
+          style={{
+            opacity: hint,
+            x: shift,
+            paddingLeft: 28,
+            color: "#fff",
+            fontSize: 14,
+            fontWeight: 560,
+            letterSpacing: "-.02em",
           }}
         >
-          {done ? <Check /> : <ArrowRight size={21} />}
+          Confirm
+        </motion.span>
+        <motion.span
+          style={{
+            opacity: chevron,
+            position: "absolute",
+            right: 16,
+            color: "#fff",
+          }}
+        >
+          <ChevronRight size={16} />
+        </motion.span>
+        <AnimatePresence>
+          {done && (
+            <motion.span
+              initial={{ opacity: 0, x: reduced ? 0 : -29 }}
+              animate={{ opacity: 1, x: -13 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.17 / speed }}
+              style={{
+                position: "absolute",
+                color: "white",
+                fontSize: 14,
+                fontWeight: 580,
+              }}
+            >
+              Confirmed
+            </motion.span>
+          )}
+        </AnimatePresence>
+        <motion.button
+          type="button"
+          aria-label={done ? "Reset transfer" : "Slide to confirm"}
+          onClick={(e) => {
+            if (!e.detail) settle(!done);
+          }}
+          initial={false}
+          animate={{ scale: pressed && !reduced ? 1.085 : 1 }}
+          transition={spring}
+          style={{
+            x,
+            position: "absolute",
+            left: 5,
+            border: 0,
+            padding: 0,
+            width: 44,
+            height: 44,
+            background: "white",
+            color: accent,
+            borderRadius: "50%",
+            display: "grid",
+            placeItems: "center",
+            cursor: done ? "pointer" : "grab",
+            touchAction: "pan-y",
+            boxShadow: "0 2px 5px #11122120,0 4px 10px #14142e15",
+          }}
+        >
+          <AnimatePresence initial={false}>
+            <motion.span
+              key={String(done || armed)}
+              initial={{ scale: 0.35, opacity: 0, rotate: reduced ? 0 : -22 }}
+              animate={{ scale: 1, opacity: 1, rotate: 0 }}
+              exit={{ opacity: 0, scale: 0.55 }}
+              transition={{ duration: reduced ? 0 : 0.15 / speed }}
+              style={{ position: "absolute", display: "flex" }}
+            >
+              {done || armed ? <Check size={21} /> : <ArrowRight size={20} />}
+            </motion.span>
+          </AnimatePresence>
         </motion.button>
       </div>
     </div>

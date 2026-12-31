@@ -1,6 +1,6 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { Check } from "lucide-react";
 
 export const info = {
@@ -38,6 +38,13 @@ export default function DragToSelect({
   } as const;
 
   const [cells, set] = useState([6, 7, 8, 11]);
+  const reduced = useReducedMotion();
+  const start = useRef<{ id: number; before: number[] } | null>(null);
+  function cancel(e: React.PointerEvent<HTMLDivElement>) {
+    if (start.current?.id !== e.pointerId) return;
+    set(start.current.before);
+    start.current = null;
+  }
   const mode = useRef(true),
     prev = useRef(-1);
   const paint = (i: number) =>
@@ -49,19 +56,15 @@ export default function DragToSelect({
         : old.filter((x) => x !== i),
     );
   useEffect(() => {
-    if (!active || !demo) return;
-    const sequence = [
-      [240, () => set([0, 1, 2])],
-      [480, () => set([0, 1, 2, 3, 4, 9])],
-      [700, () => set([0, 1, 2, 3, 4, 9, 14, 13, 12])],
-      [990, () => set([0, 1, 2, 3, 4, 9, 14, 13, 12, 11, 10, 5])],
-      [
-        2800,
-        () => {
-          set([6, 7, 8, 11]);
-        },
-      ],
-    ] as [number, () => void][];
+    if (!active || !demo || reduced) return;
+    const path = [0, 1, 2, 3, 4, 9, 14, 13, 12, 11, 10, 5];
+    const sequence: [number, () => void][] = path.map((_, i) => [
+      95 + i * 104,
+      () => set(path.slice(0, i + 1)),
+    ]);
+    for (let i = 0; i < path.length; i++)
+      sequence.push([1770 + i * 66, () => set(path.slice(i + 1))]);
+    sequence.push([2920, () => set([6, 7, 8, 11])]);
     const play = () =>
       sequence.map(([time, run]) => window.setTimeout(run, time / speed));
     let timers = play();
@@ -72,7 +75,7 @@ export default function DragToSelect({
       clearInterval(loop);
       timers.forEach(clearTimeout);
     };
-  }, [active, demo, speed]);
+  }, [active, demo, speed, reduced]);
 
   return (
     <div style={{ ...panel, padding: 13 }}>
@@ -91,6 +94,30 @@ export default function DragToSelect({
         </button>
       </div>
       <div
+        onPointerCancel={cancel}
+        onLostPointerCapture={cancel}
+        onPointerUp={(e) => {
+          if (start.current?.id === e.pointerId) start.current = null;
+        }}
+        onKeyDown={(e) => {
+          const i = Number((e.target as HTMLButtonElement).value);
+          const by: Record<string, number> = {
+            ArrowLeft: -1,
+            ArrowRight: 1,
+            ArrowUp: -5,
+            ArrowDown: 5,
+          };
+          if (e.key in by) {
+            e.preventDefault();
+            const target = Math.max(0, Math.min(14, i + by[e.key]));
+            e.currentTarget.querySelectorAll("button")[target].focus();
+            if (e.shiftKey) {
+              mode.current = true;
+              paint(i);
+              paint(target);
+            }
+          }
+        }}
         style={{
           display: "grid",
           gridTemplateColumns: "repeat(5,36px)",
@@ -120,7 +147,8 @@ export default function DragToSelect({
         }}
         onPointerDown={(e) => {
           const el = (e.target as HTMLElement).closest("button");
-          if (!el) return;
+          if (!el || !e.isPrimary || e.button !== 0) return;
+          start.current = { id: e.pointerId, before: cells };
           e.currentTarget.setPointerCapture(e.pointerId);
           const i = Number(el.value);
           prev.current = i;
@@ -140,17 +168,30 @@ export default function DragToSelect({
                 paint(i);
               }
             }}
-            animate={{ scale: cells.includes(i) ? [1, 0.87, 1] : 1 }}
+            initial={false}
+            animate={{
+              scale: cells.includes(i) && !reduced ? [1, 0.87, 1.045, 1] : 1,
+              backgroundColor: cells.includes(i) ? accent : "#eff0f3",
+            }}
             transition={{ duration: 0.24 / speed }}
             style={{
               ...action,
               color: "white",
               height: 36,
               borderRadius: 9,
-              background: cells.includes(i) ? accent : "#eff0f3",
             }}
           >
-            {cells.includes(i) && <Check size={15} strokeWidth={3} />}
+            <motion.span
+              initial={false}
+              animate={{
+                opacity: cells.includes(i) ? 1 : 0,
+                scale: cells.includes(i) ? 1 : 0.45,
+                rotate: cells.includes(i) ? 0 : -22,
+              }}
+              transition={{ duration: reduced ? 0 : 0.18 / speed }}
+            >
+              <Check size={15} strokeWidth={3} />
+            </motion.span>
           </motion.button>
         ))}
       </div>

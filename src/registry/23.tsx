@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Headphones, BatteryCharging, Smartphone, Watch } from "lucide-react";
 
@@ -56,6 +56,8 @@ export default function DynamicIsland({
     WebkitTapHighlightColor: "transparent",
   } as const;
 
+  const start = useRef<{ y: number; id: number; scale: number } | null>(null);
+  const [pull, track] = useState(0);
   const [open, show] = useState(false);
   useEffect(() => {
     if (!active || !demo) return;
@@ -79,19 +81,67 @@ export default function DynamicIsland({
     <motion.button
       aria-label="Device battery levels"
       aria-expanded={open}
-      onClick={() => show(!open)}
+      onKeyDown={(e) => {
+        if (
+          e.key === "Escape" ||
+          e.key === "ArrowUp" ||
+          e.key === "ArrowDown"
+        ) {
+          e.preventDefault();
+          show(e.key === "ArrowDown");
+        }
+      }}
+      onPointerDown={(e) => {
+        if (!e.isPrimary || e.button !== 0) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        start.current = {
+          y: e.clientY,
+          id: e.pointerId,
+          scale:
+            (open ? 260 : 151) / e.currentTarget.getBoundingClientRect().width,
+        };
+      }}
+      onPointerMove={(e) => {
+        const p = start.current;
+        if (!p || p.id !== e.pointerId) return;
+        track(55 * Math.tanh(((e.clientY - p.y) * p.scale) / 70));
+      }}
+      onPointerUp={(e) => {
+        const p = start.current;
+        if (!p || p.id !== e.pointerId) return;
+        const dy = (e.clientY - p.y) * p.scale;
+        if (Math.abs(dy) < 5) show(!open);
+        else if (Math.abs(dy) > 28) show(dy > 0);
+        start.current = null;
+        track(0);
+      }}
+      onLostPointerCapture={(e) => {
+        if (start.current?.id === e.pointerId) {
+          start.current = null;
+          track(0);
+        }
+      }}
+      onClick={(e) => {
+        if (!e.detail) show(!open);
+      }}
       initial={false}
       whileTap={{ scale: 0.96 }}
       animate={{
-        width: open ? 260 : 151,
-        height: open ? 126 : 43,
+        width:
+          (open ? 260 : 151) +
+          (open ? Math.min(pull, 0) : Math.max(pull, 0)) * 0.77,
+        height:
+          (open ? 126 : 43) +
+          (open ? Math.min(pull, 0) : Math.max(pull, 0)) * 0.56,
+        y: pull * 0.25,
         borderRadius: open ? 32 : 24,
       }}
-      transition={{ ...spring }}
+      transition={pull ? { duration: 0.03 } : spring}
       style={{
         ...action,
         ...panel,
         position: "relative",
+        touchAction: "none",
         overflow: "hidden",
         background: "#070709",
         color: "white",
@@ -117,10 +167,11 @@ export default function DynamicIsland({
         ) : (
           <motion.span
             key="full"
-            style={{ ...row, gap: 17 }}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+            style={{ ...row, gap: 17, position: "absolute" }}
+            initial={{ opacity: 0, filter: "blur(5px)" }}
+            animate={{ opacity: 1, filter: "blur(0px)" }}
+            exit={{ opacity: 0, filter: "blur(4px)" }}
+            transition={{ duration: 0.17 / speed }}
           >
             {[Headphones, Smartphone, Watch].map((Icon, i) => (
               <motion.span

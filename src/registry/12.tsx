@@ -57,9 +57,24 @@ export default function LongPressMenu({
   const [open, show] = useState(false),
     [target, select] = useState(-1),
     [saved, set] = useState(-1);
+  const held = useRef<{
+    id: number;
+    moved: boolean;
+    x: number;
+    y: number;
+  } | null>(null);
+  const locate = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width,
+      y = (e.clientY - r.top) / r.height;
+    return x < 0 || x > 1 || y < -0.15 || y > 1.03
+      ? -1
+      : Math.min(2, Math.max(0, Math.round((x * 231 - 60.5) / 55)));
+  };
   const timer = useRef<number | undefined>(undefined);
   const actions = ["Liked", "Saved", "Starred"];
   const done = (value: number) => {
+    held.current = null;
     if (value >= 0) set(value);
     show(false);
     select(-1);
@@ -69,7 +84,7 @@ export default function LongPressMenu({
   useEffect(() => {
     if (!active || !demo) return;
     const sequence = [
-      [460, () => show(true)],
+      [290, () => show(true)],
       [820, () => select(0)],
       [1240, () => select(1)],
       [1570, () => select(2)],
@@ -113,7 +128,13 @@ export default function LongPressMenu({
         if (e.key === "Escape") done(-1);
       }}
     >
-      <button
+      <motion.button
+        initial={false}
+        animate={{
+          scale: open ? 1.065 : 1,
+          filter: open ? "brightness(.76)" : "brightness(1)",
+        }}
+        transition={spring}
         aria-label="Artwork options"
         aria-expanded={open}
         style={{
@@ -128,26 +149,35 @@ export default function LongPressMenu({
             " 34%,#791607 68%,#210916)",
         }}
         onContextMenu={(e) => e.preventDefault()}
+
         onPointerDown={(e) => {
+          if (!e.isPrimary || e.button !== 0) return;
+          held.current = {
+            id: e.pointerId,
+            moved: false,
+            x: e.clientX,
+            y: e.clientY,
+          };
           e.currentTarget.setPointerCapture(e.pointerId);
-          timer.current = window.setTimeout(() => show(true), 330 / speed);
+          if (!open)
+            timer.current = window.setTimeout(() => show(true), 330 / speed);
         }}
         onPointerMove={(e) => {
-          if (open && e.currentTarget.hasPointerCapture(e.pointerId)) {
-            const r = e.currentTarget.getBoundingClientRect();
-            select(
-              Math.min(
-                2,
-                Math.max(0, Math.floor((3 * (e.clientX - r.left)) / r.width)),
-              ),
-            );
-          }
+          const p = held.current;
+          if (!p || p.id !== e.pointerId || !open) return;
+          if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 4) p.moved = true;
+          if (p.moved) select(locate(e));
         }}
-        onPointerUp={() => {
+        onPointerUp={(e) => {
+          if (held.current?.id !== e.pointerId) return;
           clearTimeout(timer.current);
-          if (target >= 0) done(target);
+          if (held.current.moved) done(locate(e));
+          held.current = null;
         }}
         onPointerCancel={() => done(-1)}
+        onLostPointerCapture={(e) => {
+          if (held.current?.id === e.pointerId) done(-1);
+        }}
         onClick={(e) => {
           if (e.detail === 0) show(!open);
         }}
@@ -164,7 +194,7 @@ export default function LongPressMenu({
         >
           {actions[saved] ?? "Sunrise, 06.34"}
         </span>
-      </button>
+      </motion.button>
       <AnimatePresence>
         {open &&
           [Heart, Bookmark, Star].map((Icon, i) => (
@@ -172,16 +202,35 @@ export default function LongPressMenu({
               key={i}
               onClick={() => done(i)}
               aria-label={actions[i]}
-              initial={{ x: (1 - i) * 55, opacity: 0, y: 24, scale: 0.2 }}
+              initial={{
+                x: (1 - i) * 55,
+                opacity: 0,
+                y: i === 1 ? 54 : 27,
+                scale: 0.15,
+                rotate: (1 - i) * 14,
+              }}
               animate={{
                 x: 0,
                 opacity: 1,
-                y: 0,
+                y: target === i ? -6 : 0,
+                rotate: 0,
                 scale: target === i ? 1.28 : 1,
               }}
-              exit={{ opacity: 0, scale: 0.1 }}
+              exit={{
+                opacity: 0,
+                scale: 0.18,
+                y: i === 1 ? 54 : 27,
+                x: (1 - i) * 55,
+                transition: { duration: 0.16 / speed },
+              }}
               whileHover={{ scale: 1.16 }}
-              transition={spring}
+              transition={{
+                ...spring,
+                opacity: {
+                  duration: 0.135 / speed,
+                  delay: (Math.abs(i - 1) * 0.022) / speed,
+                },
+              }}
               style={{
                 ...action,
                 ...panel,

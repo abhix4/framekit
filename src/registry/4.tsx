@@ -1,19 +1,38 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import { useState, useEffect, useRef, type PointerEvent } from "react";
+import {
+  motion,
+  AnimatePresence,
+  animate,
+  useMotionValue,
+  useMotionValueEvent,
+  useSpring,
+  useTransform,
+  useReducedMotion,
+} from "motion/react";
 import { MessageSquareText, Search, FolderClosed, Layers } from "lucide-react";
 
 export const info = {
   hint: "Hold a destination, then slide",
   description:
-    "Long press to reveal the destination label and glide between icons before releasing to navigate.",
+    "The highlight glides under a held finger. A floating caption trails the touch and changes width as you pass each destination.",
   accent: "#161617",
   category: "Navigation",
   spring: [640, 42, 1],
 };
+const labels = ["Chats", "Search", "Projects", "Library"];
+const widths = [53, 61, 70, 60];
+const pitch = 62.5;
+const nearest = (x: number) => Math.min(3, Math.max(0, Math.round(x / pitch)));
+function location(e: PointerEvent<HTMLDivElement>) {
+  const r = e.currentTarget.getBoundingClientRect();
+  const px = (((e.clientX - r.left) / r.width) * 4 - 0.5) * pitch;
+  const clamped = Math.max(0, Math.min(3 * pitch, px));
+  return clamped + 8 * Math.tanh((px - clamped) / 18);
+}
 export default function LongPressNavigation({
   demo = false,
-  accent = "#161617",
+  accent = info.accent,
   speed = 1,
   active = true,
   stiffness = 640,
@@ -28,184 +47,274 @@ export default function LongPressNavigation({
   damping?: number;
   mass?: number;
 } = {}) {
+  const reduced = useReducedMotion();
+  const [selected, select] = useState(0);
+  const [held, hold] = useState(false);
+  const [index, focus] = useState(0);
+  const pointer = useRef<{
+    id: number;
+    at: number;
+    timer: number;
+    held: boolean;
+  } | null>(null);
   const spring = {
     type: "spring",
     stiffness: stiffness * speed * speed,
     damping: damping * speed,
     mass,
   } as const;
-  const panel = {
-    background: "white",
-    color: "#17181a",
-    borderRadius: 23,
-    boxShadow:
-      "0 15px 26px -12px #14162226,0 4px 10px -6px #14162221,0 0 0 1px #10101909",
-    fontSize: 13,
+  const x = useMotionValue(0);
+  const caption = useSpring(x, { stiffness: 880, damping: 40 });
+  const skew = useTransform(() =>
+    Math.max(-3.5, Math.min(3.5, (x.get() - caption.get()) * 0.16)),
+  );
+  useMotionValueEvent(x, "change", (v) => focus(nearest(v)));
+  const settle = (next: number) => {
+    if (pointer.current) clearTimeout(pointer.current.timer);
+    pointer.current = null;
+    hold(false);
+    select(next);
+    if (reduced) x.jump(next * pitch);
+    else animate(x, next * pitch, spring);
   };
-  const row = { display: "flex", alignItems: "center" };
-  const action = {
-    display: "grid",
-    placeItems: "center",
-    border: "none",
-    background: "transparent",
-    color: "inherit",
-    padding: 0,
-    font: "inherit",
-    cursor: "pointer",
-    WebkitTapHighlightColor: "transparent",
-  } as const;
-
-  const [selected, set] = useState(0),
-    [hover, point] = useState<number | null>(null);
-  const timer = useRef<number | undefined>(undefined);
-  const labels = ["Chats", "Search", "Projects", "Library"];
-  const position = hover ?? selected;
-  const index = Math.round(position);
-  function location(event: React.PointerEvent<HTMLDivElement>) {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const target = ((event.clientX - rect.left) * 4) / rect.width - 0.5;
-    return Math.min(3, Math.max(0, target));
+  function cancel(e: PointerEvent<HTMLDivElement>) {
+    if (pointer.current?.id === e.pointerId) settle(selected);
   }
-  const stop = () => {
-    clearTimeout(timer.current);
-    point(null);
-  };
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => () => clearTimeout(pointer.current?.timer), []);
   useEffect(() => {
-    if (!active || !demo) return;
-    const sequence = [
-      [310, () => point(0)],
-      [740, () => point(1)],
-      [1020, () => point(2)],
-      [1420, () => point(3)],
-      [
-        1890,
-        () => {
-          point(null);
-          set(3);
-        },
-      ],
-      [
-        2800,
-        () => {
-          set(0);
-        },
-      ],
-    ] as [number, () => void][];
-    const play = () =>
-      sequence.map(([time, run]) => window.setTimeout(run, time / speed));
-    let timers = play();
+    if (!active || !demo || reduced) return;
+    // Positions of the label sampled from the first outward pass and its reverse.
+    const track = [
+      [0, 0],
+      [0.24, 0],
+      [0.36, 0.12],
+      [0.45, 0.75],
+      [0.58, 0.96],
+      [0.7, 1.05],
+      [0.82, 1.12],
+      [0.93, 1.77],
+      [1.05, 1.99],
+      [1.17, 2.07],
+      [1.28, 2.49],
+      [1.4, 2.9],
+      [1.52, 3.01],
+      [1.75, 3.06],
+      [1.98, 3.02],
+      [2.1, 2.94],
+      [2.22, 2.29],
+      [2.33, 2.07],
+      [2.45, 2.02],
+      [2.57, 1.97],
+      [2.68, 1.35],
+      [2.8, 1.08],
+      [3.03, 1],
+      [3.15, 0.75],
+      [3.27, 0.19],
+      [3.38, 0.06],
+      [3.55, 0],
+      [4.1, 0],
+    ];
+    const play = animate(
+      x,
+      track.map(([, i]) => i * pitch),
+      {
+        duration: 4.1 / speed,
+        times: track.map(([t]) => t / 4.1),
+        ease: "linear",
+        repeat: Infinity,
+      },
+    );
+    const script = () => [
+      window.setTimeout(() => hold(true), 160 / speed),
+      window.setTimeout(() => {
+        hold(false);
+        select(0);
+      }, 3540 / speed),
+    ];
+    let timers = script();
     const loop = window.setInterval(() => {
-      timers = play();
-    }, 3650 / speed);
+      timers = script();
+    }, 4100 / speed);
     return () => {
+      play.stop();
       clearInterval(loop);
       timers.forEach(clearTimeout);
+      if (!pointer.current) {
+        hold(false);
+        select(nearest(x.get()));
+        animate(x, nearest(x.get()) * pitch, { duration: 0.18 / speed });
+      }
     };
-  }, [active, demo, speed]);
-
+  }, [active, demo, x, reduced, speed]);
   return (
     <div
       style={{
-        ...panel,
         width: 266,
-        padding: "12px 8px",
+        padding: "11px 8px",
         position: "relative",
         borderRadius: 33,
+        background: "#fff",
+        boxShadow:
+          "0 15px 26px -12px #14162225,0 4px 10px -5px #1416221e,0 0 0 1px #10101909",
       }}
     >
       <AnimatePresence>
-        {hover !== null && (
-          <motion.span
-            initial={{ x: position * 62.5, scale: 0.8, opacity: 0, y: 6 }}
-            animate={{ x: position * 62.5, y: 0, opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.8, y: 5 }}
-            transition={spring}
+        {held && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.65, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0, width: widths[index] }}
+            exit={{ opacity: 0, scale: 0.67, y: 9 }}
+            transition={
+              reduced
+                ? { duration: 0 }
+                : {
+                    ...spring,
+                    opacity: { duration: 0.1 / speed },
+                    width: { type: "spring", stiffness: 710, damping: 35 },
+                  }
+            }
             style={{
+              x: reduced ? x : caption,
+              rotate: reduced ? 0 : skew,
+              translateX: "-50%",
+              width: widths[index],
+              height: 25,
               position: "absolute",
-              left: 4,
-              bottom: 76,
-              width: 70,
-              color: "white",
-              fontWeight: 550,
-              fontSize: 12,
-              textAlign: "center",
+              left: 39.25,
+              bottom: 69,
               pointerEvents: "none",
+              borderRadius: 24,
+              display: "grid",
+              placeItems: "center",
+              background: accent,
+              color: "#fff",
+              boxShadow: "0 3px 8px #1414201c",
+              fontSize: 11,
+              fontWeight: 530,
+              letterSpacing: "-.01em",
+              transformOrigin: "50% 100%",
             }}
           >
-            <span
-              style={{
-                display: "inline-flex",
-                padding: "6px 11px",
-                background: accent,
-                borderRadius: 30,
-              }}
-            >
-              {labels[index]}
-            </span>
-          </motion.span>
+            <AnimatePresence initial={false}>
+              <motion.span
+                key={index}
+                initial={{ opacity: 0, scale: 0.85, y: 2 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.85, y: -2 }}
+                transition={{ duration: reduced ? 0 : 0.1 / speed }}
+                style={{ position: "absolute" }}
+              >
+                {labels[index]}
+              </motion.span>
+            </AnimatePresence>
+          </motion.div>
         )}
       </AnimatePresence>
       <div
         style={{
-          ...row,
+          display: "flex",
+          alignItems: "center",
           position: "relative",
-          touchAction: "none",
+          touchAction: "pan-y",
           userSelect: "none",
+          WebkitTouchCallout: "none",
         }}
+        onContextMenu={(e) => e.preventDefault()}
         onPointerDown={(e) => {
           if (e.button !== 0 || !e.isPrimary) return;
-          const origin = location(e);
+          const at = location(e);
           e.currentTarget.setPointerCapture(e.pointerId);
-          timer.current = window.setTimeout(() => point(origin), 360 / speed);
+          const timer = window.setTimeout(() => {
+            const p = pointer.current;
+            if (!p) return;
+            p.held = true;
+            hold(true);
+            x.stop();
+            x.set(p.at);
+          }, 360 / speed);
+          pointer.current = { id: e.pointerId, at, timer, held: false };
+          if (reduced) x.jump(nearest(at) * pitch);
+          else animate(x, nearest(at) * pitch, spring);
         }}
         onPointerMove={(e) => {
-          if (hover !== null && e.currentTarget.hasPointerCapture(e.pointerId))
-            point(location(e));
+          const p = pointer.current;
+          if (!p || e.pointerId !== p.id) return;
+          p.at = location(e);
+          if (p.held) x.set(p.at);
         }}
         onPointerUp={(e) => {
-          if (e.currentTarget.hasPointerCapture(e.pointerId))
-            set(Math.round(location(e)));
-          stop();
+          if (pointer.current?.id !== e.pointerId) return;
+          const r = e.currentTarget.getBoundingClientRect();
+          const outside =
+            e.clientY < r.top - r.height || e.clientY > r.bottom + r.height;
+          settle(outside ? selected : nearest(location(e)));
         }}
-        onPointerCancel={stop}
-        onLostPointerCapture={stop}
+        onLostPointerCapture={cancel}
+        onPointerCancel={cancel}
+        onKeyDown={(e) => {
+          const tabs = e.currentTarget.querySelectorAll("button");
+          const i = Array.from(tabs).indexOf(e.target as HTMLButtonElement);
+          const keys: Record<string, number> = {
+            Home: 0,
+            End: 3,
+            ArrowLeft: (i + 3) % 4,
+            ArrowRight: (i + 1) % 4,
+          };
+          if (e.key in keys) {
+            e.preventDefault();
+            const next = keys[e.key];
+            settle(next);
+            tabs[next].focus();
+          }
+        }}
       >
         <motion.div
           initial={false}
-          animate={{ x: position * 62.5, scale: hover === null ? 1 : 1.16 }}
-          transition={spring}
+          animate={{ scaleX: held ? 1.21 : 1, scaleY: held ? 1.06 : 1 }}
+          transition={reduced ? { duration: 0 } : spring}
           style={{
+            x,
             position: "absolute",
-            background: "#f1f1f2",
-            width: 50,
-            height: 40,
-            left: 6,
-            borderRadius: 30,
+            background: "#eeeef0",
+            width: 54,
+            height: 35,
+            left: 4.25,
+            borderRadius: 25,
           }}
         />
         {[MessageSquareText, Search, FolderClosed, Layers].map((Icon, i) => (
           <motion.button
+            type="button"
+            key={i}
             aria-label={labels[i]}
             aria-pressed={selected === i}
-            key={i}
             onClick={(e) => {
-              if (e.detail === 0) set(i);
+              if (e.detail === 0) settle(i);
             }}
-            animate={{ scale: index === i && hover !== null ? 1.18 : 1 }}
-            transition={spring}
+            initial={false}
+            animate={{
+              color: index === i ? accent : "#64656a",
+              scale: held && index === i ? 1.08 : 1,
+            }}
+            transition={reduced ? { duration: 0 } : spring}
             style={{
-              ...action,
+              padding: 0,
+              border: "none",
+              background: "transparent",
+              display: "grid",
+              placeItems: "center",
+              touchAction: "pan-y",
               width: "25%",
               height: 40,
+              cursor: "pointer",
               position: "relative",
-              color: index === i ? accent : "#939498",
+              WebkitTapHighlightColor: "transparent",
             }}
           >
             <Icon
-              size={20}
-              strokeWidth={index === i ? 2.5 : 1.85}
-              fill={index === i ? accent + "23" : "none"}
+              size={19.5}
+              strokeWidth={index === i ? 2.25 : 1.9}
+              fill={index === i ? accent + "20" : "none"}
             />
           </motion.button>
         ))}

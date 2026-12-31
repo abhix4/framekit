@@ -1,6 +1,13 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
-import { motion } from "motion/react";
+import {
+  motion,
+  animate,
+  useMotionValue,
+  useMotionValueEvent,
+  useReducedMotion,
+  useTransform,
+} from "motion/react";
 import { Mail, Trash2, Undo2 } from "lucide-react";
 
 export const info = {
@@ -59,30 +66,70 @@ export default function SwipeToDelete({
     WebkitTapHighlightColor: "transparent",
   } as const;
 
-  const [x, set] = useState(0),
-    [drag, pull] = useState(false);
-  const start = useRef(0);
+  const x = useMotionValue(0);
+  const [deleted, remove] = useState(false);
+  const [armed, arm] = useState(false);
+  const reduced = useReducedMotion();
+  const pointer = useRef<{
+    id: number;
+    scale: number;
+    origin: number;
+    offset: number;
+    snap: number;
+  } | null>(null);
+  const retreat = useTransform(x, [-threshold, -45, 0], [0, 9, 29]);
+  const centerTrash = useTransform(x, [-254, -threshold], [-97, 0]);
+  useMotionValueEvent(x, "change", (v) => arm(v <= -threshold));
+  function settle(target: number) {
+    pointer.current = null;
+    remove(target === -270);
+    if (reduced) x.jump(target);
+    else
+      animate(x, target, {
+        ...spring,
+        velocity: Math.max(-840, Math.min(360, x.getVelocity())),
+      });
+  }
+  function track(e: React.PointerEvent<HTMLDivElement>) {
+    const p = pointer.current;
+    if (!p || p.id !== e.pointerId) return;
+    const raw = (e.clientX - p.origin) * p.scale + p.offset;
+    x.set(
+      Math.min(
+        0,
+        raw < -threshold
+          ? -threshold - 88 * Math.tanh((-raw - threshold) / 88)
+          : raw,
+      ),
+    );
+  }
+  function cancel(e: React.PointerEvent<HTMLDivElement>) {
+    if (pointer.current?.id === e.pointerId) settle(pointer.current.snap);
+  }
   useEffect(() => {
-    if (!active || !demo) return;
-    const sequence = [
-      [250, () => set(-68)],
-      [940, () => set(0)],
-      [1450, () => set(-270)],
-      [2450, () => set(0)],
-    ] as [number, () => void][];
-    const play = () =>
-      sequence.map(([time, run]) => window.setTimeout(run, time / speed));
-    let timers = play();
-    const loop = window.setInterval(() => {
-      timers = play();
-    }, 3650 / speed);
+    if (!active || !demo || reduced) return;
+    const play = animate(
+      x,
+      [0, -42, -72, -68, -68, 0, 0, -57, -149, -270, -270, 3, 0, 0],
+      {
+        duration: 3.58 / speed,
+        times: [
+          0, 0.082, 0.129, 0.16, 0.25, 0.326, 0.38, 0.473, 0.55, 0.62, 0.81,
+          0.91, 0.96, 1,
+        ],
+        ease: "easeInOut",
+        repeat: Infinity,
+        onUpdate: (v) => remove(v < -257),
+      },
+    );
     return () => {
-      clearInterval(loop);
-      timers.forEach(clearTimeout);
+      play.stop();
+      if (!pointer.current)
+        animate(x, x.get() < -257 ? -270 : x.get() < -32 ? -68 : 0, {
+          duration: 0.16 / speed,
+        });
     };
-  }, [active, demo, speed]);
-
-  const deleted = x <= -260;
+  }, [x, active, demo, speed, reduced]);
   return (
     <div
       style={{
@@ -106,7 +153,7 @@ export default function SwipeToDelete({
           fontWeight: 600,
         }}
         aria-label={deleted ? "Undo" : "Delete"}
-        onClick={() => set(deleted ? 0 : -270)}
+        onClick={() => settle(deleted ? 0 : -270)}
       >
         {deleted ? (
           <span style={{ ...row, gap: 6 }}>
@@ -114,49 +161,47 @@ export default function SwipeToDelete({
             Undo delete
           </span>
         ) : (
-          <motion.span
-            animate={{
-              scale: x < -threshold ? 1.25 : 1,
-              rotate: x < -threshold ? -12 : 0,
-            }}
-          >
-            <Trash2 size={20} />
+          <motion.span style={{ x: retreat }}>
+            <motion.span
+              style={{ display: "flex", x: centerTrash }}
+              transition={spring}
+              animate={{
+                scale: armed ? 1.25 : 1,
+                rotate: armed ? -12 : 0,
+              }}
+            >
+              <Trash2 size={20} />
+            </motion.span>
           </motion.span>
         )}
       </motion.button>
       <motion.div
         onPointerDown={(e) => {
-          pull(true);
-          start.current =
-            e.clientX -
-            (x * e.currentTarget.getBoundingClientRect().width) / 268;
+          if (e.button !== 0 || !e.isPrimary) return;
+          x.stop();
+          pointer.current = {
+            id: e.pointerId,
+            origin: e.clientX,
+            scale: 268 / e.currentTarget.getBoundingClientRect().width,
+            offset: x.get(),
+            snap: x.get() < -32 ? -68 : 0,
+          };
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
-        onPointerMove={(e) => {
-          if (drag)
-            set(
-              Math.max(
-                -235,
-                Math.min(
-                  0,
-                  ((e.clientX - start.current) * 268) /
-                    e.currentTarget.getBoundingClientRect().width,
-                ),
-              ),
-            );
+        onPointerMove={track}
+        onPointerUp={(e) => {
+          const p = pointer.current;
+          if (!p || p.id !== e.pointerId) return;
+          track(e);
+          const v = x.get();
+          const tap = Math.abs(e.clientX - p.origin) * p.scale < 4;
+          settle(v <= -threshold ? -270 : tap ? 0 : v < -32 ? -68 : 0);
         }}
-        onPointerUp={() => {
-          pull(false);
-          set(x < -threshold ? -270 : x < -32 ? -68 : 0);
-        }}
-        onPointerCancel={() => {
-          set(0);
-          pull(false);
-        }}
-        animate={{ x }}
-        transition={drag ? { duration: 0 } : spring}
+        onLostPointerCapture={cancel}
+        onPointerCancel={cancel}
         style={{
           ...row,
+          x,
           padding: "0 14px",
           gap: 12,
           touchAction: "pan-y",
