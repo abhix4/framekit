@@ -41,7 +41,7 @@ The component groups below follow [registry IDs](src/names.json). The homepage h
 | 32 | [Elastic Slider](src/registry/32.tsx) | Controls | Drag beyond either end | [Shot](https://60fps.design/shots/chatgpt-model-intensity-slider-interaction) |
 | 33 | [Segmented Control](src/registry/33.tsx) | Controls | Change the billing interval | [Shot](https://60fps.design/shots/dropset-subscription-tabs-switch-interaction) |
 | 34 | [Animated Checkbox](src/registry/34.tsx) | Controls | Check off the tasks | [Shot](https://60fps.design/shots/quartr-preferences-checkbox-pulse-interaction) |
-| 35 | [Stepper](src/registry/35.tsx) | Controls | Tap minus or plus | [Shot](https://60fps.design/shots/runmo-days-counter-interaction) |
+| 35 | [Stepper](src/registry/35.tsx) | Controls | Tap or hold minus or plus | [Shot](https://60fps.design/shots/runmo-days-counter-interaction) |
 | 36 | [Pattern Reveal](src/registry/36.tsx) | Loaders | Tap to reverse | [Shot](https://60fps.design/shots/claude-artifact-pattern-fade-reveal-loading-animation) |
 | 37 | [Radar Scanner](src/registry/37.tsx) | Loaders | Tap to scan faster | [Shot](https://60fps.design/shots/pour-finding-devices-nearby-animation) |
 | 38 | [Orbital Loader](src/registry/38.tsx) | Loaders | Tap to reverse | [Shot](https://60fps.design/shots/orbit-intro-icons-spin-animation) |
@@ -85,8 +85,8 @@ The component groups below follow [registry IDs](src/names.json). The homepage h
 | 76 | [Card to Fullscreen](src/registry/76.tsx) | Transitions | Open the artwork | [Shot](https://60fps.design/shots/cred-order-purchased-offer-card-expand-interaction) |
 | 77 | [Sheet Transition](src/registry/77.tsx) | Transitions | Tap the payment | [Shot](https://60fps.design/shots/plasma-transaction-detail-sheet-open-interaction) |
 | 78 | [Staggered Reveal](src/registry/78.tsx) | Transitions | Tap to collapse | [Shot](https://60fps.design/shots/emphasis-choose-focus-areas-list-page-transition) |
-| 79 | [Morphing Modal](src/registry/79.tsx) | Transitions | Open the pass | [Shot](https://60fps.design/shots/family-bottom-modal-to-card-morph) |
-| 80 | [Stack Transition](src/registry/80.tsx) | Transitions | Fan out the stack | [Shot](https://60fps.design/shots/plasma-platinum-card-stack-reveal-animation) |
+| 79 | [Morphing Modal](src/registry/79.tsx) | Transitions | Tap or pull the pass up | [Shot](https://60fps.design/shots/family-bottom-modal-to-card-morph) |
+| 80 | [Stack Transition](src/registry/80.tsx) | Transitions | Drag up or tap to fan out | [Shot](https://60fps.design/shots/plasma-platinum-card-stack-reveal-animation) |
 | 81 | [Wheel Picker](src/registry/81.tsx) | Inputs | Drag up or down | [Shot](https://60fps.design/shots/ketchup-wheel-picker) |
 | 82 | [Date Scrubber](src/registry/82.tsx) | Inputs | Scrub through June | [Shot](https://60fps.design/shots/canopi-date-picker) |
 | 83 | [Personality Picker](src/registry/83.tsx) | Inputs | Pick a personality | [Shot](https://60fps.design/shots/bevel-personality-picker-dark-mode-interaction) |
@@ -100,9 +100,9 @@ The component groups below follow [registry IDs](src/names.json). The homepage h
 | 91 | [Interactive Globe](src/registry/91.tsx) | Effects | Spin the globe | [Shot](https://60fps.design/shots/shop-3d-snow-globe-spin-look-around-animation) |
 | 92 | [3D Icon Switcher](src/registry/92.tsx) | Effects | Swipe or tap to rotate | [Shot](https://60fps.design/shots/ahead-app-icon-switch-3d-animation) |
 | 93 | [Fluid Onboarding](src/registry/93.tsx) | Transitions | Swipe through steps | [Shot](https://60fps.design/shots/plasma-feature-onboarding-value-props-swipe-interaction) |
-| 94 | [Voice Assistant Orb](src/registry/94.tsx) | Effects | Hold to pulse | [Shot](https://60fps.design/shots/monogram-tap-and-hold-mic-liquid-blur-pulse-interaction) |
+| 94 | [Voice Assistant Orb](src/registry/94.tsx) | Effects | Hold and move to pulse | [Shot](https://60fps.design/shots/monogram-tap-and-hold-mic-liquid-blur-pulse-interaction) |
 | 95 | [Interactive Map Pins](src/registry/95.tsx) | Effects | Choose a pin | [Shot](https://60fps.design/shots/instagram-reels-on-maps-interaction) |
 | 96 | [Image Trail](src/registry/96.tsx) | Effects | Move across the prints | [Shot](https://60fps.design/shots/snapseed-intro-photos-hover-effect) |
 | 97 | [Physics Playground](src/registry/97.tsx) | Effects | Drag or toss a bubble | [Shot](https://60fps.design/shots/retro-year-in-photos-bubble-drop-interaction) |
-| 98 | [Liquid Glass Menu](src/registry/98.tsx) | Navigation | Select a station | [Shot](https://60fps.design/shots/quartr-selection-liquid-glass-pulse-interaction) |
-| 99 | [Expandable Music Player](src/registry/99.tsx) | Effects | Expand the player | [Shot](https://60fps.design/shots/apple-music-player-controls-collapse-interaction) |
+| 98 | [Liquid Glass Menu](src/registry/98.tsx) | Navigation | Slide or select a station | [Shot](https://60fps.design/shots/quartr-selection-liquid-glass-pulse-interaction) |
+| 99 | [Expandable Music Player](src/registry/99.tsx) | Effects | Tap or pull the player up | [Shot](https://60fps.design/shots/apple-music-player-controls-collapse-interaction) |

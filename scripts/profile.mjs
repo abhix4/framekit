@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
+const settled = process.argv.includes("--settled");
 const browser = await chromium.launch({
   executablePath: existsSync("/usr/bin/chromium")
     ? "/usr/bin/chromium"
@@ -19,7 +20,8 @@ try {
     "interactive-scrubbable-chart",
   ]) {
     await page.goto(
-      (process.env.BASE_URL || "http://localhost:3001") + "/components/" + name,
+      (process.env.BASE_URL || "http://localhost:3000") + "/components/" + name,
+      { waitUntil: settled ? "networkidle" : "load" },
     );
     await page
       .locator(".stage.large .scene > :not(.spinner)")
@@ -57,7 +59,9 @@ try {
     );
   }
   const text = [
-    "# Frame scheduling sample",
+    settled
+      ? "# Frame scheduling after network idle"
+      : "# Frame scheduling after page load",
     "",
     "Headless Chromium " +
       browser.version() +
@@ -65,15 +69,26 @@ try {
       cpus()[0].model.trim() +
       ". Each row samples four seconds of requestAnimationFrame callbacks on one production detail page after starting the demo and waiting 400 ms. Other cloud workloads can affect these results. These numbers describe browser callback cadence. They do not verify physical display refresh, GPU presentation or phone performance.",
     "",
+    settled
+      ? "Playback began after at least 500 ms of network inactivity. Compare the [page load sample](chromium.md)."
+      : "Playback began as soon as the example was ready after page load. Compare the [network idle sample](settled.md).",
+    "",
     "| Component | Intervals | Median (ms) | p95 (ms) | Over 25 ms | Mean Hz |",
     "|---|---:|---:|---:|---:|---:|",
     ...stats,
     "",
-    "Run `BASE_URL=http://localhost:3000 node scripts/profile.mjs` against a production server to repeat.",
+    "Run `BASE_URL=http://localhost:3000 node scripts/profile.mjs" +
+      (settled ? " --settled" : "") +
+      "` against a production server to repeat.",
     "",
   ].join("\n");
   mkdirSync("docs/performance-reports", { recursive: true });
-  writeFileSync("docs/performance-reports/chromium.md", text);
+  writeFileSync(
+    settled
+      ? "docs/performance-reports/settled.md"
+      : "docs/performance-reports/chromium.md",
+    text,
+  );
   console.log(text);
 } finally {
   await browser.close();

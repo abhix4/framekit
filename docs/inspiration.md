@@ -6,9 +6,9 @@ The gallery's Play control advanced through distinct frames. Load More initially
 
 | Area | Observation notes |
 | --- | --- |
-| Direct manipulation, navigation and controls | [Gesture review](gestures.md) |
-| Loaders, cards and feedback | [Card and feedback review](cards.md) |
-| Visualization, transitions and inputs | [Measurements and individual comparisons](data.md) |
+| Direct manipulation, navigation and controls | [Gesture review](gestures.md) · [Revised gestures and controls](navigation-polish.md) |
+| Loaders, cards and feedback | [Card and feedback review](cards.md) · [Revised timing and depth](cards-polish.md) |
+| Visualization, transitions and inputs | [Measurements and individual comparisons](data.md) · [Revised input and charts](data-polish.md) |
 | Mixed input, canvas and audio | [Effects review](effects.md) |
 | Additional comparison clips for related patterns | [Supplement](supplement.md) |
 

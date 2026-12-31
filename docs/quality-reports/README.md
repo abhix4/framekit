@@ -1,8 +1,28 @@
 # Framekit release review
 
+## Interaction revision
+
+The [gallery film](../previews/demo.mp4) shows six live components rendered in Chromium. The browser clock was stepped to sample 384 frames at 60 frames per second. This is a playback illustration. The separate [performance report](../performance-reports/chromium.md) uses the running browser clock.
+
+| Area | What changed | Evidence |
+| --- | --- | --- |
+| Direct manipulation | Card passes clear one another before the depth order changes. Tabs magnify the icons beneath them. The rotary dial has a rolling counter. | [Gesture landmarks and checks](../navigation-polish.md) |
+| Cards, feedback and controls | Early demo starts, reversible swipes, and ink and nib driven by one clock | [Timing notes](../cards-polish.md) |
+| Charts and inputs | Scrubbing follows the same cubic used to draw the graph. The activity rings use a shared clock for all three caps. | [Reference samples and alignment](../data-polish.md) |
+| Transitions and effects | Drag-to-expand audio playback, two-axis globe rotation, reversible sheets, metallic stack, and a gallery preview that stays mounted during fullscreen | [Detail and limitations](../effects.md) |
+
+## Playback response
+
+The [response check](../../scripts/demo-response.mjs) observes DOM mutations and CSS animation starts within each live scene after Play. It excludes changes to the external controls. Both production runs used a 1280 × 1250 Chromium viewport, up to nine simultaneous tiles and a 1,150 ms observation window. A DOM update alone does not guarantee visible motion.
+
+- At the previous release, 17 non-canvas examples had no signal in that window. For example, the wallet scheduled its first change at 2,300 ms.
+- The revised release had a signal for all 98 DOM-based examples. The wallet now schedules the first card exchange at 310 ms. The two canvas examples require a pixel comparison.
+
+In a separate screenshot sweep, all 100 scene interiors changed during playback. The sweep used Chromium at 1140 × 1200 and compared a resting frame with four later samples, excluding the play controls, the title and the hint. The smallest peak was 450 changed pixels in the stepper, counting a pixel when the sum of absolute RGB differences exceeded 45. This catches static demos. It does not measure agreement with the reference.
+
 ## Release checks
 
-The production suite passed 23 of 23 Playwright tests in Chromium. The registered catalog contains 100 components and 96 distinct comparison links. The production server returned 100 matching TSX downloads. The gallery fit viewport widths of 320, 390, 768, 1024 and 1440 CSS pixels without horizontal page overflow. In the phone viewport, using Load more, opening a later card and navigating back restored both the expanded list and its scroll offset.
+The production suite passed 45 of 45 Playwright tests in Chromium. The registered catalog contains 100 components and 96 distinct comparison links. The production server returned 100 matching TSX downloads. The gallery fit viewport widths of 320, 390, 768, 1024 and 1440 CSS pixels without horizontal page overflow. In the phone viewport, using Load more, opening a later card and navigating back restored both the expanded list and its scroll offset.
 
 ## Coverage
 
@@ -15,7 +35,7 @@ The production suite passed 23 of 23 Playwright tests in Chromium. The registere
 | Gallery, detail and playground | Search, save and unsave, sort, list, keyboard navigation, live settings, themes, download, fullscreen and setup docs | Local storage is device-specific. Browser tests use Chromium. |
 | Performance | [Frame callback timing](../performance-reports/chromium.md) | Cloud software rendering is not evidence of sustained frame rate on target hardware. |
 
-## Corrections from review
+## Earlier review history
 
 - Rescaled artwork in the gallery to give the play button, bookmark and hint more breathing room. The larger workspace preserves a separate zoom control.
 - Matched the orange share action on the left and blue heart on the right to the X reference. Improved navigation label tracking between destinations.

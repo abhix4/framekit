@@ -15,11 +15,18 @@ npm run dev
 
 Open [localhost:3000](http://localhost:3000). The first command in both the development and production builds indexes the component registry and produces highlighted code samples. Regenerate the catalog after changing metadata or editing downloadable examples.
 
+## Try the gestures
+
+1. Pull a wallet card halfway out of the stack, reverse direction and let it settle. Drag again with a short flick.
+2. Press between two destinations in the liquid tab bar. Slide slowly to see the lens track the icons, then release.
+3. Scrub between readings on the heart-rate chart. Release between days, then change the week.
+4. Start Stillwater in the music player, pull up on the artwork, switch to fullscreen and come back. The same track stays loaded.
+
 ## Explore
 
 - Use **/** to focus gallery search. Press **Cmd K** or **Ctrl K** to jump to any component.
 - Tap the artwork or drag the controls. The play icon demonstrates the action. Open the caption for a larger preview and live code.
-- In **Playground**, choose a component and adjust its accent and speed. The collection includes 46 adjustable springs, 13 editable gesture thresholds and 34 curve editors. You can also tune each activity ring separately. Copy link shares component settings. Background, scale and device width are preview controls.
+- In **Playground**, choose a component and adjust its accent and speed. The collection includes 52 adjustable springs, 15 editable gesture thresholds and 34 curve editors. You can also tune each activity ring separately. Copy link shares component settings. Background, scale and device width are preview controls.
 - Bookmarks, recent history and light or dark mode persist locally in the browser. No account or backend is required.
 
 [Watch the gallery demo](docs/previews/demo.mp4) · [Phone layout](docs/previews/mobile.png) · [Component inspector](docs/previews/inspector.png) · [Playground](docs/previews/playground.png) · [Documentation](docs/previews/docs.png)
@@ -75,9 +82,11 @@ In another terminal, install Chromium if your system has no /usr/bin/chromium, t
 npx playwright install chromium
 BASE_URL=http://localhost:3000 npm test
 BASE_URL=http://localhost:3000 npm run profile
+BASE_URL=http://localhost:3000 npm run profile -- --settled
+BASE_URL=http://localhost:3000 node scripts/demo-response.mjs
 ```
 
-The standalone type check covers generated exports separately from the Next.js project. The profile script records frame callback timing for five representative examples. See the [component inventory](PROGRESS.md), [reference notes](docs/inspiration.md) and [test scope](docs/quality-reports/README.md).
+The standalone type check covers generated exports separately from the Next.js project. The profile script records frame callback timing for five representative examples. The demo response script checks for delayed updates inside each live example after Play. See the [component inventory](PROGRESS.md), [reference notes](docs/inspiration.md) and [test scope](docs/quality-reports/README.md).
 
 ## Deploy on Vercel
 
