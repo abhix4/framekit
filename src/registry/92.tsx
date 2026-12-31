@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion } from "motion/react";
 import { Command, ArrowRight, ArrowLeft } from "lucide-react";
 export const info = {
@@ -15,6 +15,7 @@ export default function IconSwitcher({
   speed = 1,
   accent = info.accent,
 }: { demo?: boolean; active?: boolean; speed?: number; accent?: string } = {}) {
+  const panned = useRef(false);
   const [turn, set] = useState(0);
   useEffect(() => {
     if (demo && active) {
@@ -44,6 +45,12 @@ export default function IconSwitcher({
         }}
         animate={{ rotateY: -90 * turn, rotateX: [0, -12, 0] }}
         transition={{ duration: 0.65 / speed, ease: [0.22, 1, 0.4, 1] }}
+        onPointerDownCapture={() => {
+          panned.current = false;
+        }}
+        onPanStart={() => {
+          panned.current = true;
+        }}
         onPanEnd={(_, p) => {
           if (Math.abs(p.offset.x) > 20) set((n) => n - Math.sign(p.offset.x));
         }}
@@ -53,7 +60,9 @@ export default function IconSwitcher({
             aria-label={"Rotate from " + titles[i]}
             key={i}
             tabIndex={i === ((turn % 4) + 4) % 4 ? 0 : -1}
-            onClick={() => set((n) => n + 1)}
+            onClick={(e) => {
+              if (!e.detail || !panned.current) set((n) => n + 1);
+            }}
             style={{
               position: "absolute",
               inset: 0,

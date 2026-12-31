@@ -75,6 +75,7 @@ export default function ExpandableMusicPlayer({
         src={src}
         onPlay={() => play(true)}
         onPause={() => play(false)}
+        onEnded={() => play(false)}
         preload="metadata"
         onTimeUpdate={(e) => seek(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => duration(e.currentTarget.duration)}
@@ -157,8 +158,10 @@ export default function ExpandableMusicPlayer({
           max={length || 1}
           value={now}
           onChange={(e) => {
-            if (player.current && length)
-              player.current.currentTime = Number(e.target.value);
+            if (!player.current || !length) return;
+            const position = e.currentTarget.valueAsNumber;
+            seek(position);
+            player.current.currentTime = position;
           }}
           style={{ width: "100%", height: 4, accentColor: accent }}
         />

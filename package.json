@@ -12,7 +12,8 @@
     "start": "next start",
     "test": "playwright test",
     "lint": "eslint src scripts tests",
-    "typecheck": "npm run catalog && tsc --noEmit"
+    "typecheck": "npm run catalog && tsc --noEmit && tsc -p tsconfig.examples.json",
+    "profile": "node scripts/profile.mjs"
   },
   "repository": {
     "type": "git",

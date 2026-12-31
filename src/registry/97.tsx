@@ -114,7 +114,7 @@ export default function PhysicsPlayground({
           "deg)";
       });
       life += dt;
-      if ((demo && !reduced) || held.current !== -1 || life < 130)
+      if (held.current !== -1 || (!reduced && (demo || life < 130)))
         frame = requestAnimationFrame(step);
     }
     step(last);
