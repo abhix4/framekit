@@ -157,9 +157,14 @@ export default function InteractiveGlobe({
       };
       pen.clearRect(0, 0, 480, 480);
       const layers = Array.from({ length: 16 }, () => new Path2D());
+      // Cull the rear hemisphere before computing screen coordinates. This
+      // hot path avoids allocating a result array per dot, per display frame.
       for (const point of points) {
-        const [x, y, z] = project(point);
+        const depth = point.dz * cos - point.dx * sin;
+        const z = depth * c + point.y * s;
         if (z < 0) continue;
+        const x = 240 + (point.dx * cos + point.dz * sin) * 204;
+        const y = 240 - (point.y * c - depth * s) * 204;
         const dot = (point.land ? 3.65 : 1.4) * (0.49 + 0.51 * z);
         const layer =
           layers[(point.land ? 8 : 0) + Math.min(7, Math.floor(z * 8))];

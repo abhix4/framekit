@@ -230,6 +230,7 @@ export default function WalletCardStack({
           key={card.bank}
           i={i}
           turn={turn}
+          active={active}
           selected={i === front}
           accent={accent}
           reduced={!!reduced}
@@ -247,6 +248,7 @@ function Pass({
   i,
   turn,
   selected,
+  active,
   accent,
   choose,
   reduced,
@@ -254,6 +256,7 @@ function Pass({
   i: number;
   turn: MotionValue<number>;
   selected: boolean;
+  active: boolean;
   accent: string;
   choose: (detail: number) => void;
   reduced: boolean;
@@ -278,6 +281,7 @@ function Pass({
         position: "absolute",
         inset: 0,
         transform,
+        willChange: active && !reduced ? "transform" : "auto",
         zIndex: rank,
         border: 0,
         borderRadius: 14,
@@ -331,6 +335,7 @@ function Pass({
             position: "absolute",
             inset: "-35% -110%",
             x: light,
+            willChange: active && !reduced ? "transform" : "auto",
             background:
               "linear-gradient(118deg,transparent 34%,#ffffff12 39%,#ffe5d949 45%,#fffdfd16 49%,transparent 55%)",
           }}

@@ -42,7 +42,8 @@ function watchMotion(notify: () => void) {
   media.addEventListener("change", notify);
   return () => media.removeEventListener("change", notify);
 }
-const prefersReducedMotion = () => window.matchMedia(reducedMotionQuery).matches;
+const prefersReducedMotion = () =>
+  window.matchMedia(reducedMotionQuery).matches;
 
 const rings = [
   { r: 68.75, mark: "M-4.5 0h9m-4-4 4 4-4 4" },
@@ -181,7 +182,7 @@ function Ring({
         animate={{ opacity: selected ? 1 : 0 }}
         transition={{ duration: duration * 0.12 }}
       >
-        {percentage}
+        {selected ? percentage : null}
       </motion.text>
     </>
   );
@@ -240,11 +241,14 @@ export default function AnimatedActivityRings({
       playing.current.play();
     }
   }, [clock, speed, active, reduced, demo]);
-  useEffect(() => () => {
-    playing.current?.stop();
-    playing.current = null;
-    automatic.current = false;
-  }, []);
+  useEffect(
+    () => () => {
+      playing.current?.stop();
+      playing.current = null;
+      automatic.current = false;
+    },
+    [],
+  );
   function replay() {
     if (reduced) return;
     automatic.current = false;

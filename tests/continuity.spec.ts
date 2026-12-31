@@ -26,6 +26,14 @@ test("the same live audio and layout survive fullscreen and the code tab", async
   await expect(studio.getByLabel("Collapse player")).toBeVisible();
   await expect(studio.getByLabel("Seek")).toHaveValue("7");
   expect(await first!.evaluate((el) => el.isConnected)).toBe(true);
+  await expect
+    .poll(async () =>
+      Math.abs(
+        (await bounds(page.locator(".canvas"))).height -
+          (await bounds(studio)).height,
+      ),
+    )
+    .toBeLessThan(1);
 });
 
 test("album art follows a partial pull, reverses and locks on a full pull", async ({
