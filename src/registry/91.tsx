@@ -1,9 +1,9 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 export const info = {
   hint: "Spin the globe",
   description:
-    "Drag a constellation of geographic dots. Release to coast to a stop or use arrow keys to rotate.",
+    "Drag in two axes. Raised routes turn with the sphere and disappear over the horizon. Flick to coast, or use the arrow keys.",
   accent: "#2968ff",
   category: "Effects",
 };
@@ -66,100 +66,301 @@ const points = Array.from({ length: 4400 }, (_, i) => {
     ),
   };
 });
+
+type Vertex = { dx: number; y: number; dz: number };
+function station(lon: number, lat: number): Vertex {
+  const a = (lon * Math.PI) / 180,
+    b = (lat * Math.PI) / 180;
+  return {
+    dx: Math.sin(a) * Math.cos(b),
+    y: Math.sin(b),
+    dz: Math.cos(a) * Math.cos(b),
+  };
+}
+const stations = [
+  station(-74, 40.7),
+  station(-0.12, 51.5),
+  station(55.2, 25.2),
+  station(103.8, 1.35),
+  station(139.7, 35.6),
+  station(-122, 37.75),
+  station(-46.6, -23.5),
+];
+const paths = [
+  [0, 1],
+  [1, 2],
+  [2, 3],
+  [4, 5],
+  [5, 0],
+  [6, 1],
+  [3, 4],
+].map(([a, b]) => {
+  const start = stations[a],
+    end = stations[b];
+  return Array.from({ length: 61 }, (_, i) => {
+    const t = i / 60;
+    const x = start.dx * (1 - t) + end.dx * t;
+    const y = start.y * (1 - t) + end.y * t;
+    const z = start.dz * (1 - t) + end.dz * t;
+    const scale = (1 + Math.sin(Math.PI * t) * 0.137) / Math.hypot(x, y, z);
+    return { dx: x * scale, y: y * scale, dz: z * scale };
+  });
+});
+const limit = (v: number, bound: number) =>
+  Math.max(-bound, Math.min(v, bound));
+type Contact = {
+  id: number;
+  x: number;
+  y: number;
+  time: number;
+  scale: number;
+};
+
 export default function InteractiveGlobe({
   demo = false,
   active = true,
   speed = 1,
   accent = info.accent,
 }: Props = {}) {
-  const canvas = useRef<HTMLCanvasElement>(null),
-    drag = useRef<number | null>(null),
-    angle = useRef(-0.35),
-    v = useRef(0);
-  const [tick, bump] = useState(0);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const motion = useRef({
+    yaw: -0.17,
+    tilt: 0.35,
+    vx: 0,
+    vy: 0,
+    contact: null as Contact | null,
+    phase: 0,
+  });
+  const schedule = useRef(() => {});
   useEffect(() => {
-    const ctx = canvas.current!.getContext("2d")!;
+    const el = canvas.current!,
+      ctx = el.getContext("2d");
+    if (!ctx) return;
+    const pen = ctx;
+    const state = motion.current;
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0,
-      last = performance.now();
-    function step(t: number) {
-      const dt = Math.min(40, t - last) * speed;
-      last = t;
-      if (drag.current === null) {
-        angle.current += dt * (demo ? 0.001 : v.current);
-        v.current *= Math.exp(-dt / 480);
-      }
-      ctx.clearRect(0, 0, 420, 420);
-      // Project the unit sphere once per sample. Group dots by depth so
-      // the painter only switches alpha and ink 16 times per frame.
-      const sin = Math.sin(angle.current),
-        cos = Math.cos(angle.current);
-      const layers = Array.from({ length: 16 }, () => new Path2D());
-      for (const { dx, y, dz, land } of points) {
+      last = 0;
+    function draw() {
+      const cos = Math.cos(state.yaw),
+        sin = Math.sin(state.yaw);
+      const c = Math.cos(state.tilt),
+        s = Math.sin(state.tilt);
+      // Orthographic Y rotation, followed by tilt in camera space.
+      const project = ({ dx, y, dz }: Vertex) => {
         const z = dz * cos - dx * sin;
+        return [
+          240 + (dx * cos + dz * sin) * 204,
+          240 - (y * c - z * s) * 204,
+          z * c + y * s,
+        ];
+      };
+      pen.clearRect(0, 0, 480, 480);
+      const layers = Array.from({ length: 16 }, () => new Path2D());
+      for (const point of points) {
+        const [x, y, z] = project(point);
         if (z < 0) continue;
-        const cx = 210 + (dx * cos + dz * sin) * 205,
-          cy = 210 - y * 205;
-        const dot = (land ? 3.5 : 1.5) * (0.5 + 0.5 * z);
-        const layer = layers[(land ? 8 : 0) + Math.min(7, Math.floor(z * 8))];
-        layer.moveTo(cx + dot, cy);
-        layer.arc(cx, cy, dot, 0, Math.PI * 2);
+        const dot = (point.land ? 3.65 : 1.4) * (0.49 + 0.51 * z);
+        const layer =
+          layers[(point.land ? 8 : 0) + Math.min(7, Math.floor(z * 8))];
+        layer.moveTo(x + dot, y);
+        layer.arc(x, y, dot, 0, Math.PI * 2);
       }
-      for (let i = 0; i < layers.length; i++) {
+      layers.forEach((layer, i) => {
         const depth = ((i % 8) + 0.5) / 8;
-        ctx.fillStyle = i >= 8 ? accent : "#b4bdcf";
-        ctx.globalAlpha = (i >= 8 ? 0.5 : 0.22) * (1 + depth);
-        ctx.fill(layers[i]);
+        pen.fillStyle = i >= 8 ? accent : "#93a4bf";
+        pen.globalAlpha = (i >= 8 ? 0.48 : 0.22) * (1 + depth);
+        pen.fill(layer);
+      });
+      pen.strokeStyle = accent;
+      pen.lineWidth = 1.9;
+      for (const path of paths) {
+        pen.beginPath();
+        let visible = false;
+        for (const vertex of path) {
+          const [x, y, z] = project(vertex);
+          // Portions behind the sphere can still be visible beyond its limb.
+          const next = z >= 0 || Math.hypot(x - 240, y - 240) > 204;
+          if (next && visible) pen.lineTo(x, y);
+          else if (next) pen.moveTo(x, y);
+          visible = next;
+        }
+        pen.globalAlpha = 0.72;
+        pen.stroke();
       }
-      if (active && (demo || Math.abs(v.current) > 0.00002))
+      for (const station of stations) {
+        const [x, y, z] = project(station);
+        if (z < 0) continue;
+        pen.globalAlpha = Math.min(1, z * 10);
+        pen.beginPath();
+        pen.arc(x, y, 8, 0, 2 * Math.PI);
+        pen.fillStyle = accent;
+        pen.fill();
+        pen.strokeStyle = "white";
+        pen.lineWidth = 3.4;
+        pen.stroke();
+      }
+      pen.globalAlpha = 1;
+    }
+    function step(t: number) {
+      frame = 0;
+      const dt = Math.max(0, Math.min(42, t - last)) * speed;
+      last = t;
+      if (!state.contact && !media.matches) {
+        if (demo) {
+          state.phase += dt;
+          state.yaw +=
+            dt * (0.00052 + 0.0027 * Math.exp(-(state.phase % 3200) / 490));
+          state.tilt +=
+            (0.23 + 0.23 * Math.sin(state.phase / 930) - state.tilt) *
+            (1 - Math.exp(-dt / 230));
+        } else {
+          // Analytical exponential coast keeps travel independent of refresh rate.
+          const decay = Math.exp(-dt / 470);
+          state.yaw += 470 * state.vx * (1 - decay);
+          state.tilt = limit(state.tilt + 470 * state.vy * (1 - decay), 1.28);
+          state.vx *= decay;
+          state.vy *= decay;
+        }
+      }
+      draw();
+      if (
+        active &&
+        !state.contact &&
+        !media.matches &&
+        (demo || Math.hypot(state.vx, state.vy) > 0.000015)
+      )
         frame = requestAnimationFrame(step);
     }
-    step(last);
-    return () => cancelAnimationFrame(frame);
-  }, [active, demo, speed, tick, accent]);
+    function wake() {
+      if (frame || !active) return;
+      last = performance.now();
+      frame = requestAnimationFrame(step);
+    }
+    schedule.current = wake;
+    if (!active || demo) state.vx = state.vy = 0;
+    if (active) {
+      draw();
+      wake();
+    }
+    media.addEventListener("change", wake);
+    return () => {
+      cancelAnimationFrame(frame);
+      media.removeEventListener("change", wake);
+    };
+  }, [active, demo, accent, speed]);
+  function drop(id: number, time: number, cancel = false) {
+    const state = motion.current,
+      p = state.contact;
+    if (!p || p.id !== id) return;
+    if (cancel || time - p.time > 95) state.vx = state.vy = 0;
+    state.contact = null;
+    schedule.current();
+  }
   return (
-    <canvas
-      tabIndex={0}
-      role="application"
-      aria-label="Rotating globe. Use left and right arrows"
-      ref={canvas}
-      width={420}
-      height={420}
-      onKeyDown={(e) => {
-        if (["ArrowRight", "ArrowLeft"].includes(e.key)) {
+    <div style={{ position: "relative", width: 220, height: 220 }}>
+      <div
+        style={{
+          position: "absolute",
+          inset: 16,
+          borderRadius: "50%",
+          background:
+            "radial-gradient(circle at 35% 29%,#fff,#f7faff 40%,#dbe6fc 66%,#b8cbec 81%,white 92%)",
+          boxShadow:
+            "inset 1px 2px 7px white,inset -4px -3px 12px #a6bfd552,0 25px 25px -18px #1f4eab59,0 0 1px #819cbd88",
+        }}
+      />
+      <canvas
+        ref={canvas}
+        width={480}
+        height={480}
+        role="application"
+        aria-label="Rotating globe. Use the arrow keys to spin or tilt"
+        tabIndex={0}
+        style={{
+          position: "absolute",
+          inset: 0,
+          width: "100%",
+          height: "100%",
+          cursor: "grab",
+          touchAction: "none",
+          borderRadius: "50%",
+        }}
+        onKeyDown={(e) => {
+          if (
+            ![
+              "ArrowRight",
+              "ArrowLeft",
+              "ArrowDown",
+              "ArrowUp",
+              "Home",
+            ].includes(e.key)
+          )
+            return;
           e.preventDefault();
-          angle.current += e.key === "ArrowRight" ? 0.18 : -0.18;
-          bump((t) => t + 1);
-        }
-      }}
-      onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture(e.pointerId);
-        drag.current = e.clientX;
-        v.current = 0;
-      }}
-      onPointerMove={(e) => {
-        if (drag.current === null) return;
-        const d =
-          (e.clientX - drag.current) /
-          e.currentTarget.getBoundingClientRect().width;
-        angle.current += d * 3;
-        v.current = Math.min(0.011, Math.max(-0.011, d * 0.12));
-        drag.current = e.clientX;
-        bump((t) => t + 1);
-      }}
-      onLostPointerCapture={() => {
-        drag.current = null;
-        bump((t) => t + 1);
-      }}
-      style={{
-        background:
-          "radial-gradient(circle at 36% 30%,white,#f4f7ff 48%,#d4dff7 74%,white)",
-        width: 188,
-        borderRadius: "100%",
-        touchAction: "pan-y",
-        cursor: "grab",
-        boxShadow:
-          "inset 0 0 6px white,0 24px 28px -14px #1f4eab45,0 0 1px #314b8133",
-      }}
-    />
+          const st = motion.current;
+          st.vx = st.vy = 0;
+          if (e.key === "Home") {
+            st.yaw = -0.17;
+            st.tilt = 0.35;
+          } else if (e.key === "ArrowLeft" || e.key === "ArrowRight")
+            st.yaw += e.key === "ArrowRight" ? 0.18 : -0.18;
+          else
+            st.tilt = limit(
+              st.tilt + (e.key === "ArrowDown" ? 0.16 : -0.16),
+              1.28,
+            );
+          schedule.current();
+        }}
+        onPointerDown={(e) => {
+          if (e.button !== 0 || !e.isPrimary) return;
+          const st = motion.current;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          e.currentTarget.style.cursor = "grabbing";
+          st.contact = {
+            x: e.clientX,
+            y: e.clientY,
+            id: e.pointerId,
+            scale: 2.96 / e.currentTarget.getBoundingClientRect().width,
+            time: e.timeStamp,
+          };
+          st.vx = st.vy = 0;
+        }}
+        onPointerMove={(e) => {
+          const st = motion.current,
+            p = st.contact;
+          if (!p || p.id !== e.pointerId) return;
+          const dx = (e.clientX - p.x) * p.scale,
+            dy = (e.clientY - p.y) * p.scale;
+          const dt = Math.max(4, e.timeStamp - p.time),
+            mix = 1 - Math.exp(-dt / 34);
+          st.yaw += dx;
+          st.tilt = limit(st.tilt + dy, 1.28);
+          st.vx += (limit(dx / dt, 0.012) - st.vx) * mix;
+          st.vy += (limit(dy / dt, 0.004) - st.vy) * mix;
+          p.x = e.clientX;
+          p.y = e.clientY;
+          p.time = e.timeStamp;
+          schedule.current();
+        }}
+        onPointerUp={(e) => drop(e.pointerId, e.timeStamp)}
+        onPointerCancel={(e) => drop(e.pointerId, e.timeStamp, true)}
+        onLostPointerCapture={(e) => {
+          e.currentTarget.style.cursor = "grab";
+          drop(e.pointerId, e.timeStamp, true);
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          inset: 16,
+          borderRadius: "50%",
+          pointerEvents: "none",
+          boxShadow: "inset 1px 1px 2px #fff,inset 1px -2px 5px #ffffff99",
+          background:
+            "radial-gradient(ellipse 38% 21% at 28% 13%,#ffffff9e,transparent 91%)",
+        }}
+      />
+    </div>
   );
 }

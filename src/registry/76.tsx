@@ -58,32 +58,35 @@ export default function CardToFullscreen({
   function expand(open: boolean) {
     const modal = dialog.current;
     if (!modal || !trigger.current) return;
-    const { x, y, width, height } = trigger.current.getBoundingClientRect();
-    if (open) modal.showModal();
-    const bounds = modal.getBoundingClientRect();
-    const from = {
-      transform:
-        "translate(" +
-        x +
-        "px," +
-        y +
-        "px) scale(" +
-        width / bounds.width +
-        "," +
-        height / bounds.height +
-        ")",
-      borderRadius: "80px",
-    };
-    const to = {
-      transform: "translate(0px,0px) scale(1,1)",
-      borderRadius: "0px",
-    };
-    if (!open && animation.current?.playState === "running") {
-      animation.current.reverse();
-      animation.current.onfinish = () => modal.close();
+    const previous = animation.current;
+    if (!open && previous?.playState === "running") {
+      // Reversing the same timeline avoids an extra frame at fullscreen.
+      if (previous.playbackRate > 0 && previous.id === "opening") {
+        previous.reverse();
+        previous.onfinish = () => modal.close();
+      }
       return;
     }
+    if (open) modal.showModal();
+    const rect = trigger.current.getBoundingClientRect();
+    // Interpolate the crop, not the aspect ratio. A circle in the artwork
+    // stays a circle even when a landscape tile enters a portrait viewport.
+    const from = {
+      left: rect.left + "px",
+      top: rect.top + "px",
+      width: rect.width + "px",
+      height: rect.height + "px",
+      borderRadius: "24px",
+    };
+    const to = {
+      left: "0px",
+      top: "0px",
+      width: window.innerWidth + "px",
+      height: window.innerHeight + "px",
+      borderRadius: "0px",
+    };
     const anim = modal.animate(open ? [from, to] : [to, from], {
+      id: open ? "opening" : "closing",
       duration: duration * 1150,
       easing: "cubic-bezier(" + ease.join(",") + ")",
     });
@@ -167,7 +170,9 @@ export default function CardToFullscreen({
         }}
         style={{
           margin: 0,
-          transformOrigin: "top left",
+          borderRadius: 0,
+          position: "fixed",
+          inset: "0 auto auto 0",
           width: "100vw",
           height: "100dvh",
           maxWidth: "none",
@@ -179,7 +184,11 @@ export default function CardToFullscreen({
         }}
       >
         {art}
-        <button
+        <motion.button
+          initial={{ opacity: 0, scale: 0.82 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: duration * 0.4, delay: duration * 0.62 }}
+          whileTap={{ scale: 0.9 }}
           aria-label="Close artwork"
           onClick={() => expand(false)}
           style={{
@@ -197,7 +206,7 @@ export default function CardToFullscreen({
           }}
         >
           <X size={21} />
-        </button>
+        </motion.button>
       </dialog>
     </>
   );

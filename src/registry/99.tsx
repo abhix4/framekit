@@ -1,13 +1,26 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
-import { motion } from "motion/react";
-import { ChevronUp, ChevronDown, Pause, Play, RotateCcw } from "lucide-react";
+import {
+  useState,
+  useRef,
+  useEffect,
+  useCallback,
+  type PointerEvent,
+} from "react";
+import {
+  animate,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+} from "motion/react";
+import { ChevronUp, Pause, Play, RotateCcw, RotateCw } from "lucide-react";
 export const info = {
-  hint: "Expand the player",
+  hint: "Tap or pull the player up",
   description:
-    "The mini player opens to reveal a seek bar. Playback follows the same audio element in both layouts.",
+    "Drag the artwork up to reveal transport controls or pull down to collapse. Artwork and controls share one timeline while the track keeps playing.",
   accent: "#ff8e52",
   category: "Effects",
+  spring: [330, 30, 1],
 };
 type Props = {
   demo?: boolean;
@@ -17,6 +30,9 @@ type Props = {
   src?: string;
   title?: string;
   artist?: string;
+  stiffness?: number;
+  damping?: number;
+  mass?: number;
 };
 function time(seconds: number) {
   return (
@@ -25,6 +41,7 @@ function time(seconds: number) {
     String(Math.floor(seconds % 60)).padStart(2, "0")
   );
 }
+const clamp = (v: number) => Math.min(1, Math.max(0, v));
 export default function ExpandableMusicPlayer({
   demo = false,
   active = true,
@@ -33,47 +50,120 @@ export default function ExpandableMusicPlayer({
   src = "/stillwater.mp3",
   title = "Stillwater",
   artist = "Framekit Studio",
+  stiffness = 330,
+  damping = 30,
+  mass = 1,
 }: Props = {}) {
-  const [open, set] = useState(false),
+  const [open, expand] = useState(false),
     [playing, play] = useState(false),
     [length, duration] = useState(0),
     [now, seek] = useState(0),
-    [error, fail] = useState(false);
+    [error, fail] = useState(false),
+    [scrubbing, scrub] = useState(false);
   const player = useRef<HTMLAudioElement>(null);
-  // A cached file can load before React attaches the metadata handler.
-  function syncTrack(audio: HTMLAudioElement) {
-    duration(Number.isFinite(audio.duration) ? audio.duration : 0);
-    seek(audio.currentTime);
-  }
+  const reduced = useReducedMotion();
+  const phase = useMotionValue(0),
+    fraction = useMotionValue(0);
+  const height = useTransform(phase, (p) => 72 + p * 136);
+  const artScale = useTransform(phase, (p) => 1 + 0.56 * p);
+  const artX = useTransform(phase, (p) => 11 + 6 * p),
+    artY = useTransform(phase, (p) => 11 + 8 * p);
+  const textX = useTransform(phase, (p) => 74 + 36 * p),
+    textY = useTransform(phase, (p) => 18 + 24 * p);
+  const buttonX = useTransform(phase, (p) => 207 - 95 * p),
+    buttonY = useTransform(phase, (p) => 16 + 139 * p);
+  const rotation = useTransform(phase, (p) => 180 * p);
+  const reveal = useTransform(phase, [0.48, 0.93], [0, 1]);
+  const rise = useTransform(phase, (p) => 25 * (1 - p));
+  const grip = useRef<{
+    id: number;
+    start: number;
+    origin: number;
+    scale: number;
+    moved: boolean;
+    v: number;
+    t: number;
+    last: number;
+  } | null>(null);
+  const target = useRef(false);
+  const change = useCallback(
+    (value: boolean) => {
+      target.current = value;
+      expand(value);
+      if (reduced) phase.jump(Number(value));
+      else
+        animate(phase, Number(value), {
+          type: "spring",
+          stiffness: stiffness * speed ** 2,
+          damping: damping * speed,
+          mass,
+        });
+    },
+    [phase, reduced, stiffness, damping, speed, mass],
+  );
+  const syncTrack = useCallback(
+    (audio: HTMLAudioElement) => {
+      const durationSec = Number.isFinite(audio.duration) ? audio.duration : 0;
+      duration(durationSec);
+      seek(audio.currentTime);
+      fraction.set(durationSec ? audio.currentTime / durationSec : 0);
+    },
+    [fraction],
+  );
   useEffect(() => {
     if (player.current) syncTrack(player.current);
-  }, [src]);
+  }, [src, syncTrack]);
   useEffect(() => {
     if (!active) player.current?.pause();
     if (!demo || !active) return;
-    const first = setTimeout(() => set(true), 200 / speed);
-    const timer = setInterval(() => set((v) => !v), 1800 / speed);
+    const step = () => change(!target.current);
+    const start = setTimeout(step, 125 / speed);
+    const timer = setInterval(step, 2110 / speed);
     return () => {
+      clearTimeout(start);
       clearInterval(timer);
-      clearTimeout(first);
     };
-  }, [demo, active, speed]);
-  const spring = {
-    type: "spring",
-    stiffness: 300 * speed ** 2,
-    damping: 29 * speed,
-  } as const;
+  }, [active, demo, change, speed]);
+  useEffect(() => {
+    const audio = player.current;
+    if (!audio || !playing || !active || !open || !length || reduced) return;
+    let id = 0;
+    function tick() {
+      if (audio) fraction.set(clamp(audio.currentTime / length));
+      id = requestAnimationFrame(tick);
+    }
+    id = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(id);
+  }, [playing, open, active, length, reduced, fraction]);
+  function jump(t: number) {
+    if (!length || !player.current) return;
+    const next = Math.max(0, Math.min(length, t));
+    player.current.currentTime = next;
+    seek(next);
+    fraction.set(next / length);
+  }
+  function release(e: PointerEvent<HTMLButtonElement>, cancel = false) {
+    const p = grip.current;
+    if (!p || p.id !== e.pointerId) return;
+    grip.current = null;
+    const v = e.timeStamp - p.t > 100 ? 0 : p.v;
+    change(
+      cancel
+        ? target.current
+        : !p.moved
+          ? !target.current
+          : phase.get() + Math.min(0.46, Math.max(-0.46, v * 110)) > 0.5,
+    );
+  }
   return (
     <motion.div
-      initial={false}
-      transition={spring}
-      animate={{ height: open ? 194 : 74 }}
       style={{
-        background: "#18181a",
-        borderRadius: 24,
-        position: "relative",
-        color: "white",
+        height,
         width: 264,
+        position: "relative",
+        background: "#19181e",
+        color: "white",
+        borderRadius: 24,
         overflow: "hidden",
         boxShadow: "0 18px 32px -14px #15151c66,inset 0 1px 1px #fff2",
       }}
@@ -81,44 +171,93 @@ export default function ExpandableMusicPlayer({
       <audio
         ref={player}
         src={src}
+        preload="metadata"
         onPlay={(e) => {
           syncTrack(e.currentTarget);
           play(true);
         }}
         onPause={() => play(false)}
         onEnded={() => play(false)}
-        preload="metadata"
         onTimeUpdate={(e) => syncTrack(e.currentTarget)}
-        onDurationChange={(e) => syncTrack(e.currentTarget)}
         onLoadedMetadata={(e) => syncTrack(e.currentTarget)}
+        onDurationChange={(e) => syncTrack(e.currentTarget)}
+      />
+      <motion.div
+        style={{
+          position: "absolute",
+          inset: 0,
+          opacity: phase,
+          pointerEvents: "none",
+          background:
+            "radial-gradient(ellipse at top left," +
+            accent +
+            "7d, transparent 72%),radial-gradient(ellipse at 93% 114%,#703a5766,transparent 74%)",
+        }}
       />
       <button
-        aria-expanded={open}
+        type="button"
         aria-label={open ? "Collapse player" : "Expand player"}
+        aria-expanded={open}
         style={{
           position: "absolute",
           top: 0,
           left: 0,
-          width: open ? "100%" : 188,
-          height: open ? 110 : 74,
+          width: "100%",
+          height: open ? 107 : 72,
+          touchAction: "none",
+          cursor: "grab",
           textAlign: "left",
+          color: "inherit",
         }}
-        onClick={() => set(!open)}
+        onClick={(e) => {
+          if (!e.detail) change(!open);
+        }}
+        onPointerDown={(e) => {
+          if (e.button !== 0 || !e.isPrimary) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          phase.stop();
+          grip.current = {
+            id: e.pointerId,
+            origin: phase.get(),
+            start: e.clientY,
+            last: e.clientY,
+            t: e.timeStamp,
+            v: 0,
+            moved: false,
+            scale: 264 / e.currentTarget.getBoundingClientRect().width,
+          };
+        }}
+        onPointerMove={(e) => {
+          const p = grip.current;
+          if (!p || e.pointerId !== p.id) return;
+          const dy = (p.start - e.clientY) * p.scale;
+          if (!p.moved && Math.abs(dy) < 4) return;
+          const dt = Math.max(4, e.timeStamp - p.t);
+          p.v +=
+            (((p.last - e.clientY) * p.scale) / (dt * 68) - p.v) *
+            (1 - Math.exp(-dt / 32));
+          p.last = e.clientY;
+          p.t = e.timeStamp;
+          p.moved = true;
+          phase.set(clamp(p.origin + dy / 68));
+        }}
+        onPointerUp={(e) => release(e)}
+        onPointerCancel={(e) => release(e, true)}
+        onLostPointerCapture={(e) => release(e, true)}
       >
         <motion.span
-          initial={false}
-          animate={{
-            width: open ? 78 : 50,
-            height: open ? 78 : 50,
-            x: open ? 16 : 12,
-            y: open ? 17 : 12,
-          }}
-          transition={spring}
           style={{
             position: "absolute",
             left: 0,
             top: 0,
-            borderRadius: 13,
+            width: 50,
+            height: 50,
+            scale: artScale,
+            transformOrigin: "0 0",
+            x: artX,
+            y: artY,
+            borderRadius: 12,
+            boxShadow: "0 6px 12px -4px #10091b66,inset 0 1px 0 #fff4",
             background:
               "radial-gradient(circle at 48% 32%,#ffead1 9%,transparent 10%),radial-gradient(ellipse 120% 75% at 18% 122%,#080c28 77%,transparent 78%),radial-gradient(ellipse 120% 75% at 95% 117%,#633255 80%,transparent 81%),linear-gradient(170deg,#6e52a4," +
               accent +
@@ -126,97 +265,149 @@ export default function ExpandableMusicPlayer({
           }}
         />
         <motion.span
-          initial={false}
-          animate={{ x: open ? 108 : 73, y: open ? 38 : 19 }}
-          transition={spring}
           style={{
             position: "absolute",
-            left: 0,
             top: 0,
-            fontWeight: 560,
-            fontSize: 14,
+            left: 0,
+            x: textX,
+            y: textY,
             display: "grid",
+            fontWeight: 600,
+            fontSize: 14,
+            letterSpacing: "-.025em",
             gap: 3,
           }}
         >
           {title}
-          <span style={{ fontSize: 11, color: "#bbbbbe" }}>
+          <span style={{ fontSize: 11, color: "#ffffffbf", fontWeight: 440 }}>
             {error ? "Check audio source" : artist}
           </span>
         </motion.span>
-        <span
-          style={{ position: "absolute", right: 10, top: 15, color: "#aaa" }}
+        <motion.span
+          style={{
+            position: "absolute",
+            left: 176,
+            top: 27,
+            opacity: 0.78,
+            rotate: rotation,
+            x: useTransform(phase, (p) => 52 * p),
+            y: useTransform(phase, (p) => -10 * p),
+          }}
         >
-          {open ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
-        </span>
+          <ChevronUp size={17} />
+        </motion.span>
       </button>
       <motion.div
-        initial={false}
-        animate={{ opacity: open ? 1 : 0 }}
+        aria-hidden={!open}
         style={{
+          opacity: reveal,
+          y: rise,
+          pointerEvents: open ? "auto" : "none",
           position: "absolute",
-          top: 102,
+          top: 103,
           left: 18,
           width: 228,
-          pointerEvents: open ? "auto" : "none",
         }}
       >
+        <motion.div
+          animate={{ scaleY: scrubbing ? 1.8 : 1 }}
+          transition={{ type: "spring", stiffness: 600, damping: 29 }}
+          style={{
+            position: "absolute",
+            top: 12,
+            height: 5,
+            background: "#ffffff42",
+            borderRadius: 4,
+            width: "100%",
+            overflow: "hidden",
+          }}
+        >
+          <motion.div
+            style={{
+              background: scrubbing ? accent : "white",
+              height: "100%",
+              scaleX: fraction,
+              transformOrigin: "0 0",
+            }}
+          />
+        </motion.div>
         <input
-          aria-label="Seek"
-          tabIndex={open ? 0 : -1}
           type="range"
-          step=".01"
           min="0"
           max={length || 1}
+          step=".01"
           value={now}
-          onChange={(e) => {
-            if (!player.current || !length) return;
-            const position = e.currentTarget.valueAsNumber;
-            seek(position);
-            player.current.currentTime = position;
+          aria-label="Seek"
+          aria-valuetext={time(now) + " of " + time(length)}
+          tabIndex={open ? 0 : -1}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            scrub(true);
           }}
-          style={{ width: "100%", height: 4, accentColor: accent }}
+          onLostPointerCapture={() => scrub(false)}
+          onFocus={(e) => scrub(e.target.matches(":focus-visible"))}
+          onBlur={() => scrub(false)}
+          onChange={(e) => jump(e.currentTarget.valueAsNumber)}
+          style={{
+            position: "relative",
+            width: "100%",
+            height: 28,
+            display: "block",
+            opacity: 0,
+            cursor: "ew-resize",
+          }}
         />
         <div
           style={{
             display: "flex",
             justifyContent: "space-between",
+            color: "#fff9",
             fontSize: 10,
-            color: "#bbb",
-            marginTop: 4,
+            fontVariantNumeric: "tabular-nums",
           }}
         >
-          {time(now)}
-          <span>{time(length)}</span>
+          <span>{time(now)}</span>
+          <span>−{time(Math.max(0, length - now))}</span>
         </div>
-        <button
+        <motion.button
+          type="button"
           tabIndex={open ? 0 : -1}
           aria-label="Restart track"
-          onClick={() => {
-            if (player.current) player.current.currentTime = 0;
-          }}
-          style={{ position: "absolute", top: 51, left: 54 }}
+          whileTap={{ scale: 0.8 }}
+          onClick={() => jump(0)}
+          style={{ position: "absolute", top: 52, left: 34, padding: 10 }}
         >
-          <RotateCcw size={18} />
-        </button>
+          <RotateCcw size={20} />
+        </motion.button>
+        <motion.button
+          type="button"
+          tabIndex={open ? 0 : -1}
+          aria-label="Forward five seconds"
+          whileTap={{ scale: 0.8 }}
+          onClick={() => jump(now + 5)}
+          style={{ position: "absolute", top: 52, right: 34, padding: 10 }}
+        >
+          <RotateCw size={20} />
+        </motion.button>
       </motion.div>
       <motion.button
-        initial={false}
-        animate={{ x: open ? 112 : 205, y: open ? 143 : 17 }}
-        transition={spring}
+        type="button"
+        aria-label={playing ? "Pause track" : "Play track"}
+        whileTap={{ scale: 0.87 }}
         style={{
+          x: buttonX,
+          y: buttonY,
           position: "absolute",
-          top: 0,
           left: 0,
+          top: 0,
+          background: "white",
+          borderRadius: "50%",
+          color: "#141415",
           width: 40,
           height: 40,
           display: "grid",
           placeItems: "center",
-          background: "white",
-          color: "#171717",
-          borderRadius: "50%",
         }}
-        aria-label={playing ? "Pause track" : "Play track"}
         onClick={() => {
           const a = player.current;
           if (!a) return;
@@ -227,11 +418,18 @@ export default function ExpandableMusicPlayer({
           }
         }}
       >
-        {playing ? (
-          <Pause size={18} fill="currentColor" />
-        ) : (
-          <Play size={18} fill="currentColor" />
-        )}
+        <motion.span
+          key={Number(playing)}
+          initial={reduced ? false : { scale: 0.68, opacity: 0.3 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ duration: 0.15 }}
+        >
+          {playing ? (
+            <Pause size={18} fill="currentColor" />
+          ) : (
+            <Play size={18} fill="currentColor" />
+          )}
+        </motion.span>
       </motion.button>
     </motion.div>
   );

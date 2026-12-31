@@ -109,6 +109,20 @@ export default function ZoomTransition({
         </g>
         <path
           d="M52 120L78 108L71 93L134 65L147 92L167 83"
+          vectorEffect="non-scaling-stroke"
+          stroke={accent}
+          opacity=".75"
+          strokeDasharray="2 4"
+          strokeWidth={2}
+          fill="none"
+        />
+        <motion.path
+          initial={false}
+          animate={{ pathLength: zoomed ? 1 : 0.74 }}
+          transition={{ duration: duration * 1.42, ease }}
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+          d="M52 120L78 108L71 93L134 65L147 92L167 83"
           stroke={accent}
           strokeWidth="3"
           fill="none"
@@ -129,7 +143,37 @@ export default function ZoomTransition({
         transition={{ duration: duration * 1.6, ease }}
         style={{ position: "absolute", left: 151, top: 51 }}
       >
-        <MapPin size={32} fill={accent} color="#171a1b" />
+        {zoomed && !reduced && (
+          <motion.span
+            initial={{ opacity: 0.65, scale: 0.3 }}
+            animate={{ opacity: 0, scale: 3.1 }}
+            transition={{
+              duration: duration * 1.25,
+              delay: duration * 0.94,
+              ease: "easeOut",
+            }}
+            style={{
+              position: "absolute",
+              width: 21,
+              height: 21,
+              left: 5,
+              top: 21,
+              borderRadius: "50%",
+              background: accent,
+            }}
+          />
+        )}
+        <motion.div
+          initial={false}
+          animate={{ y: zoomed && !reduced ? [0, -11, 0, -3, 0] : 0 }}
+          transition={{
+            duration: duration * 0.92,
+            delay: zoomed ? duration * 0.95 : 0,
+            ease: "easeInOut",
+          }}
+        >
+          <MapPin size={32} fill={accent} color="#171a1b" />
+        </motion.div>
       </motion.div>
       <span
         style={{
@@ -158,7 +202,15 @@ export default function ZoomTransition({
           background: "#101214d9",
         }}
       >
-        {zoomed ? "City museum" : "12 min walk"}
+        <motion.span
+          key={Number(zoomed)}
+          style={{ display: "block" }}
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: duration * 0.65, ease }}
+        >
+          {zoomed ? "City museum" : "12 min walk"}
+        </motion.span>
       </span>
     </button>
   );

@@ -1,11 +1,25 @@
 "use client";
-import { useState, useEffect, type CSSProperties } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  type PointerEvent,
+  type CSSProperties,
+} from "react";
+import {
+  motion,
+  animate,
+  useTransform,
+  useMotionValue,
+  useReducedMotion,
+} from "motion/react";
 import { Plane, X, ChevronRight } from "lucide-react";
 
 export const info = {
-  hint: "Open the pass",
-  description: "A compact pass morphs into a modal with the ticket details.",
+  hint: "Tap or pull the pass up",
+  description:
+    "Drag the pass to unfold the gate, seat and barcode. Pull it back to reverse the same transition.",
   accent: "#2384ef",
   category: "Transitions",
   ease: [0.22, 1, 0.36, 1] as [number, number, number, number],
@@ -36,38 +50,102 @@ export default function MorphingModal({
 }: Props = {}) {
   const reduced = useReducedMotion();
   const duration = active && !reduced ? 0.44 / speed : 0;
-  const transition = { duration, ease };
-
   const [open, show] = useState(false);
+  const next = useRef(false);
+  const phase = useMotionValue(0);
+  const height = useTransform(phase, [0, 1], [131, 204]);
+  const width = useTransform(phase, [0, 1], [209, 236]);
+  const radius = useTransform(phase, [0, 1], [21, 29]);
+  const header = useTransform(phase, [0, 1], [131, 101]);
+  const flight = useTransform(phase, [0, 0.5, 1], [0, -6, 0]);
+  const angle = useTransform(phase, [0, 0.34, 1], [45, 12, 45]);
+  const date = useTransform(phase, [0, 0.42], [1, 0]);
+  const details = useTransform(phase, [0.38, 0.91], [0, 1]);
+  const raise = useTransform(phase, [0.32, 1], [18, 0]);
+  const barcode = useTransform(phase, [0.63, 1], [0, 1]);
+  const hand = useRef<{
+    initial: number;
+    id: number;
+    y: number;
+    scale: number;
+    moved: boolean;
+  } | null>(null);
+  const set = useCallback(
+    (value: boolean) => {
+      show(value);
+      next.current = value;
+      if (!duration) phase.jump(Number(value));
+      else
+        animate(phase, Number(value), {
+          duration:
+            duration * (0.52 + 0.63 * Math.abs(Number(value) - phase.get())),
+          ease,
+        });
+    },
+    [duration, ease, phase],
+  );
   useEffect(() => {
-    if (!demo || !active || reduced) return;
-    const advance = () => {
-      show((v) => !v);
-    };
-    const start = window.setTimeout(advance, 60);
-    const timer = window.setInterval(advance, 1650 / speed);
+    if (!active || !demo || reduced) return;
+    const step = () => set(!next.current);
+    const start = setTimeout(step, 110 / speed),
+      loop = setInterval(step, 1900 / speed);
     return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(start);
+      clearTimeout(start);
+      clearInterval(loop);
     };
-  }, [active, demo, reduced, speed]);
+  }, [active, demo, reduced, set, speed]);
+  function end(e: PointerEvent<HTMLButtonElement>, cancel = false) {
+    const p = hand.current;
+    if (!p || p.id !== e.pointerId) return;
+    hand.current = null;
+    set(cancel ? open : !p.moved ? !open : phase.get() > 0.5);
+  }
   return (
     <motion.button
+      type="button"
       aria-label={open ? "Close boarding pass" : "Open boarding pass"}
       aria-expanded={open}
-      onClick={() => show((v) => !v)}
+      onClick={(e) => {
+        if (!e.detail) set(!open);
+      }}
       onKeyDown={(e) => {
-        if (e.key === "Escape") show(false);
+        if (e.key === "Escape" && open) {
+          e.stopPropagation();
+          e.preventDefault();
+          set(false);
+        }
       }}
-      initial={false}
-      animate={{
-        height: open ? 204 : 131,
-        width: open ? 236 : 209,
-        borderRadius: open ? 29 : 21,
+      onPointerDown={(e) => {
+        if (e.button !== 0 || !e.isPrimary) return;
+        phase.stop();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        hand.current = {
+          id: e.pointerId,
+          initial: phase.get(),
+          scale:
+            e.currentTarget.offsetWidth /
+            e.currentTarget.getBoundingClientRect().width,
+          y: e.clientY,
+          moved: false,
+        };
       }}
-      transition={{ duration: duration * 1.15, ease }}
+      onPointerMove={(e) => {
+        const p = hand.current;
+        if (!p || p.id !== e.pointerId) return;
+        const distance = (p.y - e.clientY) * p.scale;
+        if (!p.moved && Math.abs(distance) < 4) return;
+        p.moved = true;
+        phase.set(Math.max(0, Math.min(1, p.initial + distance / 70)));
+      }}
+      onPointerUp={(e) => end(e)}
+      onPointerCancel={(e) => end(e, true)}
+      onLostPointerCapture={(e) => end(e, true)}
       style={{
         ...button,
+        width,
+        height,
+        borderRadius: radius,
+        touchAction: "none",
         background: "white",
         overflow: "hidden",
         position: "relative",
@@ -77,10 +155,8 @@ export default function MorphingModal({
       }}
     >
       <motion.div
-        initial={false}
-        animate={{ height: open ? 101 : 131 }}
-        transition={transition}
         style={{
+          height: header,
           position: "absolute",
           top: 0,
           left: 0,
@@ -117,23 +193,27 @@ export default function MorphingModal({
           }}
         >
           SFO
-          <Plane size={21} style={{ transform: "rotate(45deg)" }} />
+          <motion.span style={{ y: flight, rotate: angle }}>
+            <Plane size={21} />
+          </motion.span>
           NYC
         </div>
         <motion.span
-          initial={false}
-          animate={{ opacity: open ? 0 : 1 }}
-          transition={transition}
-          style={{ fontSize: 11, marginTop: 6, display: "block" }}
+          style={{
+            opacity: date,
+            fontSize: 11,
+            marginTop: 6,
+            display: "block",
+          }}
         >
           Thu, 25 Jun · 8:30 am
         </motion.span>
       </motion.div>
       <motion.div
-        initial={false}
-        animate={{ opacity: open ? 1 : 0, y: open ? 0 : 16 }}
-        transition={{ ...transition, delay: open ? duration * 0.3 : 0 }}
+        aria-hidden={!open}
         style={{
+          opacity: details,
+          y: raise,
           position: "absolute",
           top: 114,
           width: "100%",
@@ -158,8 +238,10 @@ export default function MorphingModal({
             </div>
           ))}
         </div>
-        <div
+        <motion.div
           style={{
+            scaleY: barcode,
+            transformOrigin: "top",
             height: 27,
             marginTop: 10,
             background:

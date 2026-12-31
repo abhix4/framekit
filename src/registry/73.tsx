@@ -6,7 +6,7 @@ import { Moon, Sun } from "lucide-react";
 export const info = {
   hint: "Tap to reveal",
   description:
-    "A circular mask expands from the theme button to reveal the next palette.",
+    "A circular mask grows from the contact point. Reverse the transition with a second tap.",
   accent: "#ffb932",
   category: "Transitions",
   ease: [0.55, 0, 0.18, 1] as [number, number, number, number],
@@ -38,6 +38,7 @@ export default function CircularReveal({
   const reduced = useReducedMotion();
   const duration = active && !reduced ? 0.44 / speed : 0;
 
+  const [origin, setOrigin] = useState([183, 130]);
   const [dark, setDark] = useState(false);
   useEffect(() => {
     if (!demo || !active || reduced) return;
@@ -54,7 +55,20 @@ export default function CircularReveal({
   return (
     <button
       type="button"
-      onClick={() => setDark((v) => !v)}
+      onClick={(e) => {
+        if (!dark) {
+          const r = e.currentTarget.getBoundingClientRect();
+          setOrigin(
+            e.detail
+              ? [
+                  ((e.clientX - r.left) * 224) / r.width,
+                  ((e.clientY - r.top) * 169) / r.height,
+                ]
+              : [183, 130],
+          );
+        }
+        setDark((v) => !v);
+      }}
       aria-pressed={dark}
       aria-label="Dark mode"
       style={{
@@ -77,13 +91,13 @@ export default function CircularReveal({
           aria-hidden={dark !== night}
           initial={false}
           animate={{
-            clipPath:
-              !night || dark
-                ? "circle(264px at 183px 130px)"
-                : "circle(0px at 183px 130px)",
+            clipPath: night
+              ? "circle(" + (dark ? 285 : 0) + "px at var(--ox) var(--oy))"
+              : "none",
           }}
           transition={{ duration: duration * 1.35, ease }}
           style={{
+            ...{ "--ox": origin[0] + "px", "--oy": origin[1] + "px" },
             position: "absolute",
             inset: 0,
             background: night ? "#18181e" : "white",
@@ -125,7 +139,13 @@ export default function CircularReveal({
               />
             ))}
           </div>
-          <div
+          <motion.div
+            initial={false}
+            animate={{
+              rotate: dark === night ? 0 : night ? -85 : 85,
+              scale: dark === night ? 1 : 0.7,
+            }}
+            transition={{ duration: duration * 1.3, ease }}
             style={{
               display: "grid",
               placeItems: "center",
@@ -140,7 +160,7 @@ export default function CircularReveal({
             }}
           >
             {night ? <Moon size={22} /> : <Sun size={22} />}
-          </div>
+          </motion.div>
         </motion.div>
       ))}
     </button>

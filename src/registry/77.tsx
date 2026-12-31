@@ -1,11 +1,25 @@
 "use client";
-import { useState, useEffect, type CSSProperties } from "react";
-import { motion, AnimatePresence, useReducedMotion } from "motion/react";
+import {
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+  type PointerEvent,
+  type CSSProperties,
+} from "react";
+import {
+  motion,
+  animate,
+  useReducedMotion,
+  useMotionValue,
+  useTransform,
+} from "motion/react";
 import { Coffee, ChevronRight, Check } from "lucide-react";
 
 export const info = {
   hint: "Tap the payment",
-  description: "A transaction sheet slides up over a dimmed account summary.",
+  description:
+    "The balance and scrim track the sheet as it moves. Flick down to dismiss or pull back to keep the transaction open.",
   accent: "#7151e8",
   category: "Transitions",
   threshold: 40,
@@ -39,21 +53,71 @@ export default function SheetTransition({
 }: Props = {}) {
   const reduced = useReducedMotion();
   const duration = active && !reduced ? 0.44 / speed : 0;
-  const transition = { duration, ease };
-
-  const [open, show] = useState(false);
+  const [open, setOpen] = useState(false);
+  const target = useRef(false);
+  const y = useMotionValue(154);
+  const scale = useTransform(y, [0, 154], [0.936, 1]);
+  const opacity = useTransform(y, [0, 154], [1, 0]);
+  const lift = useTransform(y, [0, 154], [-5, 0]);
+  const hand = useRef<{
+    id: number;
+    start: number;
+    initial: number;
+    scale: number;
+    last: number;
+    v: number;
+    t: number;
+    moved: boolean;
+  } | null>(null);
+  const show = useCallback(
+    (next: boolean, velocity = 0) => {
+      target.current = next;
+      setOpen(next);
+      const destination = next ? 0 : 154;
+      if (duration === 0) y.jump(destination);
+      else if (next && y.get() < 135)
+        animate(y, 0, {
+          type: "spring",
+          stiffness: 435 * speed ** 2,
+          damping: 34 * speed,
+          velocity,
+        });
+      else
+        animate(y, destination, {
+          duration:
+            (duration *
+              (next
+                ? 1
+                : Math.max(0.32, Math.min(0.86, (154 - y.get()) / 154)))) /
+            (1 + Math.abs(velocity) / 1500),
+          ease,
+        });
+    },
+    [y, duration, ease, speed],
+  );
   useEffect(() => {
     if (!demo || !active || reduced) return;
-    const advance = () => {
-      show((v) => !v);
-    };
-    const start = window.setTimeout(advance, 60);
-    const timer = window.setInterval(advance, 1650 / speed);
+    const step = () => show(!target.current);
+    const start = window.setTimeout(step, 90 / speed);
+    const loop = window.setInterval(step, 2110 / speed);
     return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(start);
+      clearTimeout(start);
+      clearInterval(loop);
     };
-  }, [active, demo, reduced, speed]);
+  }, [demo, active, speed, reduced, show]);
+  function end(e: PointerEvent<HTMLDivElement>, cancelled = false) {
+    const p = hand.current;
+    if (!p || p.id !== e.pointerId) return;
+    hand.current = null;
+    if (!cancelled && !p.moved && (e.target as HTMLElement).closest("button")) {
+      show(false);
+      return;
+    }
+    const v = e.timeStamp - p.t > 90 ? 0 : p.v;
+    const dismiss =
+      !cancelled && p.moved && v > -280 && (y.get() >= threshold || v > 380);
+    show(!dismiss, cancelled ? 0 : v);
+  }
   return (
     <div
       style={{
@@ -69,7 +133,11 @@ export default function SheetTransition({
         color: "#1d1c23",
       }}
       onKeyDown={(e) => {
-        if (e.key === "Escape") show(false);
+        if (e.key === "Escape" && open) {
+          e.preventDefault();
+          e.stopPropagation();
+          show(false);
+        }
       }}
     >
       <motion.button
@@ -78,14 +146,14 @@ export default function SheetTransition({
         onClick={() => show(true)}
         style={{
           ...button,
+          scale,
+          y: lift,
           width: "100%",
           height: "100%",
           textAlign: "left",
           padding: "16px 18px",
         }}
-        initial={false}
-        animate={{ scale: open ? 0.94 : 1 }}
-        transition={transition}
+        tabIndex={open ? -1 : 0}
       >
         <span style={{ fontSize: 12, color: "#817f88" }}>Balance</span>
         <b
@@ -125,101 +193,126 @@ export default function SheetTransition({
           <ChevronRight size={14} color="#9b99a1" />
         </div>
       </motion.button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.button
-            onClick={() => show(false)}
-            aria-label="Dismiss payment details"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={transition}
+      <motion.button
+        type="button"
+        aria-hidden={!open}
+        tabIndex={open ? 0 : -1}
+        onClick={() => show(false)}
+        aria-label="Dismiss payment details"
+        style={{
+          ...button,
+          position: "absolute",
+          inset: 0,
+          background: "#100f1944",
+          opacity,
+          pointerEvents: open ? "auto" : "none",
+        }}
+      />
+      <motion.div
+        aria-hidden={!open}
+        onPointerDown={(e) => {
+          if (!e.isPrimary || e.button !== 0) return;
+          const element =
+            (e.target as HTMLElement).closest("button") || e.currentTarget;
+          element.setPointerCapture(e.pointerId);
+          y.stop();
+          hand.current = {
+            id: e.pointerId,
+            start: e.clientY,
+            initial: y.get(),
+            scale:
+              e.currentTarget.offsetWidth /
+              e.currentTarget.getBoundingClientRect().width,
+            last: e.clientY,
+            v: 0,
+            t: e.timeStamp,
+            moved: false,
+          };
+        }}
+        onPointerMove={(e) => {
+          const p = hand.current;
+          if (!p || e.pointerId !== p.id) return;
+          const dy = (e.clientY - p.start) * p.scale;
+          if (!p.moved && Math.abs(dy) < 3) return;
+          p.moved = true;
+          const dt = Math.max(4, e.timeStamp - p.t);
+          p.v +=
+            (((e.clientY - p.last) * 1000 * p.scale) / dt - p.v) *
+            (1 - Math.exp(-dt / 30));
+          p.last = e.clientY;
+          p.t = e.timeStamp;
+          const raw = p.initial + dy;
+          y.set(raw > 0 ? Math.min(154, raw) : 9 * Math.tanh(raw / 25));
+        }}
+        onPointerUp={(e) => end(e)}
+        onPointerCancel={(e) => end(e, true)}
+        onLostPointerCapture={(e) => end(e, true)}
+        style={{
+          y,
+          pointerEvents: open ? "auto" : "none",
+          cursor: "grab",
+          position: "absolute",
+          bottom: 0,
+          left: 0,
+          right: 0,
+          background: "white",
+          borderRadius: "22px 22px 0 0",
+          padding: "8px 17px 16px",
+          textAlign: "center",
+          fontSize: 12,
+          touchAction: "none",
+        }}
+      >
+        <button
+          type="button"
+          tabIndex={open ? 0 : -1}
+          style={{
+            ...button,
+            display: "block",
+            margin: "0 auto 10px",
+            width: 40,
+            height: 5,
+            borderRadius: 4,
+            background: "#e5e5e7",
+          }}
+          aria-label="Close sheet"
+          onClick={(e) => {
+            if (!e.detail) show(false);
+          }}
+        />
+        <Coffee
+          size={23}
+          color={accent}
+          style={{ margin: "5px auto", display: "block" }}
+        />
+        <b style={{ display: "block", fontSize: 23, letterSpacing: "-1px" }}>
+          −$8.40
+        </b>
+        Roastery
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            marginTop: 14,
+            justifyContent: "space-between",
+            fontSize: 11,
+            color: "#777782",
+          }}
+        >
+          Today, 8:02 am{" "}
+          <span
             style={{
-              ...button,
-              position: "absolute",
-              inset: 0,
-              background: "#0003",
-            }}
-          />
-        )}
-      </AnimatePresence>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            initial={{ y: 148 }}
-            animate={{ y: 0 }}
-            exit={{ y: 148 }}
-            transition={transition}
-            drag="y"
-            dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={{ top: 0.06, bottom: 0.86 }}
-            onDragEnd={(_, info) => {
-              if (info.offset.y > threshold || info.velocity.y > 380)
-                show(false);
-            }}
-            style={{
-              position: "absolute",
-              bottom: 0,
-              left: 0,
-              right: 0,
-              background: "white",
-              borderRadius: "22px 22px 0 0",
-              padding: "8px 17px 16px",
-              textAlign: "center",
-              fontSize: 12,
-              touchAction: "none",
+              color: "#108359",
+              display: "flex",
+              alignItems: "center",
+              gap: 4,
             }}
           >
-            <button
-              style={{
-                ...button,
-                display: "block",
-                margin: "0 auto 10px",
-                width: 40,
-                height: 5,
-                borderRadius: 4,
-                background: "#e5e5e7",
-              }}
-              aria-label="Close sheet"
-              onClick={() => show(false)}
-            />
-            <Coffee
-              size={23}
-              color={accent}
-              style={{ margin: "5px auto", display: "block" }}
-            />
-            <b
-              style={{ display: "block", fontSize: 23, letterSpacing: "-1px" }}
-            >
-              −$8.40
-            </b>
-            Roastery
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                marginTop: 14,
-                justifyContent: "space-between",
-                fontSize: 11,
-                color: "#777782",
-              }}
-            >
-              Today, 8:02 am{" "}
-              <span
-                style={{
-                  color: "#108359",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 4,
-                }}
-              >
-                <Check size={14} />
-                Paid
-              </span>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            <Check size={14} />
+            Paid
+          </span>
+        </div>
+      </motion.div>
     </div>
   );
 }

@@ -66,8 +66,15 @@ export default function StaggeredReveal({
         boxShadow: "0 15px 22px -15px #0004",
       }}
       initial={false}
-      animate={{ height: expanded ? 184 : 62 }}
-      transition={{ duration: duration * 1.1, ease }}
+      animate={{
+        height: expanded ? 184 : 62,
+        borderRadius: expanded ? 23 : 31,
+      }}
+      transition={{
+        duration: duration * (expanded ? 1.12 : 0.84),
+        ease,
+        delay: expanded ? 0 : duration * 0.27,
+      }}
     >
       <button
         aria-expanded={expanded}
@@ -100,10 +107,12 @@ export default function StaggeredReveal({
             return (
               <motion.button
                 key={name}
-                initial={{ opacity: 0, x: -9, y: -12 }}
+                initial={{ opacity: 0, x: -9, y: -12, filter: "blur(4px)" }}
+                whileTap={{ scale: reduced ? 1 : 0.96 }}
                 animate={{
                   opacity: 1,
                   x: 0,
+                  filter: "blur(0px)",
                   y: 0,
                   transition: { ...transition, delay: duration * 0.19 * i },
                 }}
@@ -139,7 +148,13 @@ export default function StaggeredReveal({
               >
                 <Icon size={15} color={accent} />
                 {name}
-                <span
+                <motion.span
+                  initial={false}
+                  animate={{
+                    scale:
+                      chosen.includes(i) && !reduced ? [1, 0.75, 1.12, 1] : 1,
+                  }}
+                  transition={{ duration: duration * 0.67, ease: "easeOut" }}
                   style={{
                     marginLeft: "auto",
                     width: 15,
@@ -151,7 +166,7 @@ export default function StaggeredReveal({
                   }}
                 >
                   {chosen.includes(i) && <Check size={12} color="#191a1d" />}
-                </span>
+                </motion.span>
               </motion.button>
             );
           })}

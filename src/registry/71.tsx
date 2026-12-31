@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState, useEffect, type CSSProperties } from "react";
+import { useId, useState, useEffect, useRef, type CSSProperties } from "react";
 import { motion, useReducedMotion, LayoutGroup } from "motion/react";
 import { X, Orbit, Sun, Leaf } from "lucide-react";
 
@@ -46,10 +46,13 @@ export default function SharedElementPageTransition({
 
   const [selected, open] = useState<number | null>(null);
   const id = useId();
+  const nextAsset = useRef(0);
   useEffect(() => {
     if (!demo || !active || reduced) return;
     const advance = () => {
-      open((v) => (v === null ? 0 : null));
+      const next = nextAsset.current;
+      open(next % 2 === 0 ? next / 2 : null);
+      nextAsset.current = (next + 1) % 6;
     };
     const start = window.setTimeout(advance, 60);
     const timer = window.setInterval(advance, 1650 / speed);
@@ -68,7 +71,11 @@ export default function SharedElementPageTransition({
     <LayoutGroup id={id}>
       <div
         onKeyDown={(e) => {
-          if (e.key === "Escape") open(null);
+          if (e.key === "Escape" && selected !== null) {
+            e.preventDefault();
+            e.stopPropagation();
+            open(null);
+          }
         }}
         style={{
           background: "#fff",
@@ -80,6 +87,7 @@ export default function SharedElementPageTransition({
           height: 188,
           padding: "14px 16px",
           overflow: "hidden",
+          position: "relative",
           color: "#1d1d23",
         }}
       >
@@ -113,68 +121,91 @@ export default function SharedElementPageTransition({
             </button>
           )}
         </div>
-        {assets.map(([name, value, tint], i) =>
-          selected !== null && selected !== i ? null : (
-            <motion.button
-              key={name}
-              layout="position"
-              aria-expanded={selected === i}
-              onClick={() => open(selected === null ? i : null)}
+        {assets.map(([name, value, tint], i) => (
+          <motion.button
+            key={name}
+            initial={false}
+            tabIndex={selected === null || selected === i ? 0 : -1}
+            aria-hidden={selected !== null && selected !== i}
+            animate={{
+              y:
+                selected === null
+                  ? 0
+                  : selected === i
+                    ? -i * 43
+                    : i < selected
+                      ? -38
+                      : 42,
+              opacity: selected === null || selected === i ? 1 : 0,
+              scale: selected === null || selected === i ? 1 : 0.92,
+            }}
+            aria-expanded={selected === i}
+            onClick={() => open(selected === null ? i : null)}
+            transition={transition}
+            style={{
+              ...button,
+              pointerEvents:
+                selected === null || selected === i ? "auto" : "none",
+              position: "relative",
+              zIndex: selected === i ? 1 : 0,
+              width: "100%",
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              height: 43,
+              fontSize: 13,
+              fontWeight: 570,
+            }}
+          >
+            <motion.span
+              layout
               transition={transition}
               style={{
-                ...button,
-                width: "100%",
-                display: "flex",
-                alignItems: "center",
-                gap: 10,
-                height: 43,
-                fontSize: 13,
-                fontWeight: 570,
+                display: "grid",
+                placeItems: "center",
+                borderRadius: "50%",
+                width: selected === i ? 38 : 30,
+                height: selected === i ? 38 : 30,
+                color: "#fff",
+                background: tint,
               }}
             >
-              <motion.span
-                layout
-                transition={transition}
-                style={{
-                  display: "grid",
-                  placeItems: "center",
-                  borderRadius: "50%",
-                  width: selected === i ? 38 : 30,
-                  height: selected === i ? 38 : 30,
-                  color: "#fff",
-                  background: tint,
-                }}
-              >
-                {
-                  [
-                    <Orbit key={0} size={18} />,
-                    <Sun key={1} size={18} />,
-                    <Leaf key={2} size={18} />,
-                  ][i]
-                }
-              </motion.span>
-              <motion.span layout="position" transition={transition}>
-                {name}
-              </motion.span>
-              <motion.span
-                layout="position"
-                transition={transition}
-                style={{
-                  marginLeft: "auto",
-                  fontVariantNumeric: "tabular-nums",
-                  fontSize: selected === i ? 20 : 13,
-                }}
-              >
-                {value}
-              </motion.span>
-            </motion.button>
-          ),
-        )}
+              {
+                [
+                  <Orbit key={0} size={18} />,
+                  <Sun key={1} size={18} />,
+                  <Leaf key={2} size={18} />,
+                ][i]
+              }
+            </motion.span>
+            <motion.span layout="position" transition={transition}>
+              {name}
+            </motion.span>
+            <motion.span
+              layout="position"
+              transition={transition}
+              style={{
+                marginLeft: "auto",
+                fontVariantNumeric: "tabular-nums",
+                fontSize: selected === i ? 20 : 13,
+              }}
+            >
+              {value}
+            </motion.span>
+          </motion.button>
+        ))}
         {selected !== null && (
           <motion.div
+            style={{
+              position: "absolute",
+              left: 16,
+              right: 16,
+              top: 88,
+              pointerEvents: "none",
+            }}
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={transition}
+            transition={{ ...transition, delay: duration * 0.27 }}
           >
             <svg viewBox="0 0 210 70" width="100%">
               {[10, 35, 60].map((y) => (
@@ -185,6 +216,22 @@ export default function SharedElementPageTransition({
                   d={"M0 " + y + "H210"}
                 />
               ))}
+              <defs>
+                <linearGradient id={id + "fade"} x2="0%" y2="100%">
+                  <stop stopColor={color} stopOpacity=".2" />
+                  <stop offset="1" stopColor={color} stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              <motion.path
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{
+                  duration: duration * 0.8,
+                  delay: duration * 0.66,
+                }}
+                d={graphs[selected] + "V70H2Z"}
+                fill={"url(#" + id + "fade)"}
+              />
               <motion.path
                 d={graphs[selected]}
                 fill="none"

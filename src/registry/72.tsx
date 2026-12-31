@@ -70,6 +70,7 @@ export default function BlurTransition({
       {[false, true].map((dark, i) => (
         <motion.div
           key={i}
+          aria-hidden={dark !== night}
           initial={false}
           animate={{
             opacity: dark === night ? 1 : 0,
@@ -96,9 +97,14 @@ export default function BlurTransition({
                   fill="#ffffffce"
                 />
               ))}
-            <circle
+            <motion.circle
+              initial={false}
+              animate={{
+                cy: dark ? (night ? 44 : 98) : night ? 135 : 87,
+                cx: dark ? (night ? 174 : 152) : night ? 197 : 174,
+              }}
+              transition={{ duration: duration * 2, ease }}
               cx={174}
-              cy={dark ? 44 : 87}
               r={dark ? 19 : 29}
               fill={dark ? "#ecf0fd" : "#fff0bc"}
               style={{ filter: "drop-shadow(0 0 14px #fff9)" }}
@@ -120,7 +126,17 @@ export default function BlurTransition({
               fill={dark ? "#0e1326" : "#432d41"}
             />
           </svg>
-          <div
+          <motion.div
+            initial={false}
+            animate={{
+              opacity: dark === night ? 1 : 0,
+              y: dark === night ? 0 : dark ? 12 : -12,
+            }}
+            transition={{
+              duration: duration * 0.86,
+              delay: dark === night ? duration * 0.42 : 0,
+              ease,
+            }}
             style={{
               position: "absolute",
               inset: 0,
@@ -151,7 +167,7 @@ export default function BlurTransition({
               {dark ? "Clear night" : "Sunset"} ·{" "}
               {dark ? "10:00 pm" : "7:45 pm"}
             </span>
-          </div>
+          </motion.div>
         </motion.div>
       ))}
     </button>
